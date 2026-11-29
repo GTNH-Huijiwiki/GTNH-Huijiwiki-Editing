@@ -40,5 +40,5 @@
 - 文档之间用相对路径链接；指向本维基的页面写完整 URL（`https://gtnh.huijiwiki.com/wiki/页面名`），发布时会自动改写为站内链接。
 - 数据库版本、权限等会变化的内容，写成“怎样查”，具体数值注明截至日期。
 - 推送到 `main` 后，由 GTNH-Huijiwiki-Actions 仓库的“发布编辑技能到维基”流程发布。
-- 改了 `scripts/wiki.py` 后运行 `python -m unittest discover -s tests`（不访问网络）。
+- 改了技能 `scripts/` 下的脚本后运行 `python -m unittest discover -s tests`（不访问网络）。
 - `wikitext/`、`wikitext-en/`、`logs/`、`.env` 永远不要提交。
