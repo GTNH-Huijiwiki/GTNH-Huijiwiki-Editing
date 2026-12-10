@@ -275,7 +275,7 @@ def lua(code, module="Module:沙盒/wiki.py"):
     例：lua("local D=require('Module:Database'); mw.logObject(D.queryMaterial('氮').OrePrefixes)")
     """
     result = api_post(action="scribunto-console", title=module, content="return {}",
-                      question=code, clear="1")
+                      question=code, clear="1", token=_token())
     if result.get("type") == "error":
         raise RuntimeError("Lua 错误：" + str(result.get("message") or result.get("html")))
     return (result.get("print") or "") + (result.get("return") or "")

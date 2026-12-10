@@ -99,7 +99,7 @@ GTNH-Huijiwiki-Editing/
 | `python wiki.py diff -f 文件` | 比较本地文件与线上当前内容 |
 | `python wiki.py push -f 文件… -s 摘要 [--bot] [-j 并行数]` | 保存；如果线上在你拉取之后又被别人改过，会报编辑冲突而不是覆盖。默认按顺序保存；`-j N` 用 N 个线程同时保存，单个页面失败不影响其他页面，最后汇总失败数。**并行保存极其容易给服务器造成负载，通常设为 8 或更低**，批量创建页面还可能触发限速（被限速的页面会失败，等几分钟再重试） |
 | `python wiki.py purge 标题… [--links]` | 清除页面缓存；`--links` 同时刷新链接表和分类 |
-| `python wiki.py lua "代码"` | 在 Scribunto 控制台运行 Lua，查询线上数据库，不保存页面；用法见[事实核查](style.md#事实核查) |
+| `python wiki.py lua "代码"` | 在 Scribunto 控制台运行 Lua，查询线上数据库，不保存页面；输出用 `mw.log(…)` 或以 `=表达式` 开头，控制台里写 `return` 会报语法错误；用法见[事实核查](style.md#事实核查) |
 
 本地镜像的目录与命名空间对应如下，子页面对应子目录：
 
