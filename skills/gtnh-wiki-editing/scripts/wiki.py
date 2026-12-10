@@ -90,6 +90,7 @@ USER_AGENT = "GTNH-Huijiwiki-Editing/wiki.py"
 
 _opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 _account = None
+_reauth_lock = threading.Lock()
 
 # ── 请求 ────────────────────────────────────────────────────
 
@@ -175,8 +176,30 @@ def login(bot=False):
         # 机器人编辑必须确实落在机器人账号上，且不能与个人账号相同。
         if name != username or name == os.environ.get("EDITOR_USERNAME"):
             raise RuntimeError(f"机器人账号核对失败：API 返回 {name}")
-    _account = {"name": name, "bot": bot}
+    _account = {"name": name, "bot": bot, "reauth_generation": 0}
     return name
+
+
+def _reauthenticate(operation):
+    """在当前灰机会话中完成 AuthManager 要求的身份验证。"""
+    if urllib.parse.urlsplit(BASE_URL).scheme != "https":
+        raise RuntimeError("再认证需要 HTTPS")
+    name = _account["name"]
+    password = os.environ["BOT_PASSWORD" if _account["bot"] else "EDITOR_PASSWORD"]
+    query = api_get(action="query", assertuser=name, meta="tokens|authmanagerinfo", type="login",
+                    amirequestsfor="login", amireauthenticate=operation)["query"]
+    # AuthManager 用隐藏字段传递本次验证的令牌（如 elevatedSecurityToken）。
+    hidden = {
+        key: field["value"]
+        for request in query["authmanagerinfo"]["requests"]
+        for key, field in request["fields"].items()
+        if field["type"] == "hidden"
+    }
+    auth = api_post(action="clientlogin", assertuser=name, username=name, password=password,
+                    loginreauthenticate=operation, logintoken=query["tokens"]["logintoken"],
+                    loginreturnurl=urllib.parse.urljoin(BASE_URL, "./"), **hidden)["clientlogin"]
+    if auth["status"] != "PASS":
+        raise RuntimeError(f"再认证失败：{auth.get('messagecode', auth['status'])}")
 
 
 # ── 页面读写 ─────────────────────────────────────────────────
@@ -213,7 +236,31 @@ def edit(title, text, summary, bot=False, minor=False, baserevid=None, basetimes
         params["starttimestamp"] = basetimestamp
     if createonly:
         params["createonly"] = "1"
-    return api_post(**params)["edit"]
+    return _submit_edit(params)
+
+
+def _submit_edit(params):
+    # 默认格式只返回第一条错误，站点保护提示可能遮住后面的再认证要求。
+    params["errorformat"] = "plaintext"
+    if _account:
+        params["assertuser"] = _account["name"]
+        generation = _account["reauth_generation"]
+    result = api_post(**params)
+    operation = "editsitejscss"
+    if _account and any(
+        error["code"] == "reauthenticate" and error.get("data", {}).get("operation") == operation
+        for error in result.get("errors", [])
+    ):
+        # 并行保存共用 Cookie，同一批被拒绝的请求只需一个线程完成验证。
+        with _reauth_lock:
+            if _account["reauth_generation"] == generation:
+                _reauthenticate(operation)
+                _account["reauth_generation"] += 1
+        result = api_post(**dict(params, token=_token()))
+
+    if result.get("errors"):
+        raise RuntimeError("；".join(f"{error['code']}：{error['text']}" for error in result["errors"]))
+    return result["edit"]
 
 
 def parse(text, title, prop="text|categories|limitreportdata", en=False):
