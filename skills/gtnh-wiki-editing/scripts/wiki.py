@@ -212,9 +212,14 @@ def get_page(title, en=False):
     api = en_api if en else api_get
     page = api(action="query", titles=title, prop="revisions|info",
                rvprop="ids|timestamp|content", rvslots="main")["query"]["pages"][0]
+    if page.get("invalid"):
+        raise RuntimeError(f"标题无效：{title!r}（{page.get('invalidreason', '')}）；"
+                           "文件列表里的标题或路径可能带有多余的空白或换行符")
     if page.get("missing"):
         return {"title": page["title"], "text": None, "revid": None, "timestamp": None,
                 "contentmodel": page.get("contentmodel")}
+    if not page.get("revisions"):
+        raise RuntimeError(f"取不到页面内容：{title!r}（API 没有返回修订）")
     rev = page["revisions"][0]
     return {"title": page["title"], "text": rev["slots"]["main"]["content"], "revid": rev["revid"],
             "timestamp": rev["timestamp"], "contentmodel": rev["slots"]["main"].get("contentmodel")}
@@ -888,9 +893,17 @@ def _cli_pull(args):
         raise RuntimeError("--namespace 只能与 --all 连用")
     if args.force and not (args.all or en_titles):
         raise RuntimeError("--force 只用于英文拉取")
+    # 某个页面拉取失败（不存在、标题无效）不影响其余页面，全部处理完再汇总报错。
+    failed = []
     for title in zh_titles:
-        print(f"已拉取：{title} → {pull(title)}")
+        try:
+            print(f"已拉取：{title} → {pull(title)}")
+        except RuntimeError as error:
+            failed.append(title)
+            print(f"失败：{title}：{error}")
     if not (args.all or en_titles):
+        if failed:
+            raise RuntimeError(f"有 {len(failed)} 个页面没有拉取成功：{'、'.join(failed)}")
         return
     stats = pull_en(en_titles, all_pages=args.all, namespaces=args.namespace, force=args.force)
     counts = "，".join(f"{label} {len(stats[key])}" for key, label in [
@@ -901,7 +914,7 @@ def _cli_pull(args):
         print(f"变更明细已追加到 {os.path.join(EN_DIR, '.changes.tsv')}")
     for title in stats["unavailable"]:
         print(f"取不到：{title}")
-    if stats["conflicts"] or stats["unavailable"]:
+    if stats["conflicts"] or stats["unavailable"] or failed:
         raise RuntimeError("有页面没有拉取成功")
 
 
