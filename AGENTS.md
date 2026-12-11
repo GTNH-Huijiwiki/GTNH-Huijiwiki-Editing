@@ -8,6 +8,7 @@
 
 - `references/automation.md`：Authkey、账号与权限、工作区、任务日志、标准编辑流程、缓存。
 - `references/wiki-tech.md`：数据库版本、数据集、查询模块、条目模板与数据库的关联。
+- `references/gadgets.md`：前端零件的平台限制、组件开发、深浅色主题、加载策略和上线流程。
 - `references/style.md`：事实核查方法、沙盒测试、数据库联动模板、写作风格。
 - `references/enwiki-sync.md`：把英文维基的更新合并进中文页面时必读。
 
