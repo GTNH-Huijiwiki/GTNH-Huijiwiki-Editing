@@ -9,6 +9,9 @@
     python wiki.py push -f 本地文件 [...] -s "摘要" [--bot] [--minor] [-j 并行数]
     python wiki.py purge 标题 [标题 ...] [--links]
     python wiki.py lua "Lua 代码" | -f 代码文件.lua
+    python wiki.py download 文件名 [...] [-o 目录] [--en] [--force]
+    python wiki.py upload 本地文件 [...] [-s "摘要"] [--name 目标名] [--text-file 说明.wikitext]
+                          [--bot] [--overwrite] [--ignore-warnings]
 
 英文维基（wiki.gtnewhorizons.com，只读，不需要 Authkey 和账号）：
     python wiki.py pull --en 标题 [标题 ...] [--force]
@@ -25,6 +28,8 @@
     wiki.parse(text, "火箭")
     wiki.get_page("Rockets", en=True)   # 读英文站
     wiki.pull_en(["Rockets"])           # 拉到英文镜像
+    wiki.download("示例.png")           # 下载原图到 wikitext/文件/
+    wiki.upload("示例.png", comment="摘要")   # 需先 login
 
 配置从同目录或当前目录的 .env 读取（见 .env.example），环境变量优先：
     BASE_URL         默认 https://gtnh.huijiwiki.com/api.php
@@ -61,6 +66,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 # ── 配置 ────────────────────────────────────────────────────
 
@@ -491,6 +497,138 @@ def push_many(paths, summary, bot=False, minor=False, jobs=1, report=print):
         for thread in threads:
             thread.join()
     return counters["fail"] + len(queue)
+
+
+# ── 文件 ─────────────────────────────────────────────────────
+
+_FILE_PREFIXES = ("file:", "文件:", "image:", "图像:")
+
+
+def _file_name(title):
+    """接受“文件:X.png”“File:X.png”或“X.png”，返回不带命名空间的文件名。"""
+    name = title.strip().replace("_", " ")
+    for prefix in _FILE_PREFIXES:
+        if name.lower().startswith(prefix):
+            name = name[len(prefix):].strip()
+            break
+    if not name or "." not in name:
+        raise RuntimeError(f"文件名要带扩展名：{title!r}")
+    return name[0].upper() + name[1:]
+
+
+def _file_info(name, en=False, redirects=False):
+    """查询文件页。返回 {'redirect', 'url', 'sha1', 'size'}，没有上传过的文件 url 为 None。"""
+    params = {"action": "query", "titles": f"File:{name}", "prop": "info|imageinfo", "iiprop": "url|sha1|size"}
+    if redirects:
+        params["redirects"] = "1"
+    page = (en_api if en else api_get)(**params)["query"]["pages"][0]
+    if page.get("invalid"):
+        raise RuntimeError(f"文件名无效：{name}（{page.get('invalidreason', '')}）")
+    info = (page.get("imageinfo") or [{}])[0]
+    return {"redirect": bool(page.get("redirect")), "url": info.get("url"),
+            "sha1": info.get("sha1"), "size": info.get("size")}
+
+
+def _fetch(url):
+    """读取文件本体。图片走 CDN，不发送 Authkey、Cookie 或账号。"""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=300) as response:
+        return response.read()
+
+
+def _sha1_file(path):
+    with open(path, "rb") as f:
+        return hashlib.sha1(f.read()).hexdigest()
+
+
+def download(title, dest=None, en=False, force=False):
+    """下载一个文件的原图，返回 (本地路径, 是否写入)。文件页重定向时跟随到目标。
+
+    dest 默认是本地镜像下的“文件”目录。本地已有内容不同的同名文件时，force=True 才覆盖。
+    """
+    name = _file_name(title)
+    info = _file_info(name, en=en, redirects=True)
+    if not info["url"]:
+        raise RuntimeError(f"文件不存在：{name}")
+    folder = dest or os.path.join(EN_DIR if en else WIKI_DIR, "文件")
+    path = os.path.join(folder, _encode(name))
+    if os.path.exists(path):
+        if _sha1_file(path) == info["sha1"]:
+            return path, False
+        if not force:
+            raise RuntimeError(f"本地已有内容不同的文件，没有覆盖（--force 覆盖）：{path}")
+    data = _fetch(info["url"])
+    digest = hashlib.sha1(data).hexdigest()
+    if digest != info["sha1"]:
+        raise RuntimeError(f"下载内容与线上校验值不符：{name}")
+    os.makedirs(folder, exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    return path, True
+
+
+def _multipart(fields, filename, data):
+    """拼出 multipart/form-data 请求体，返回 (请求体, Content-Type)。"""
+    boundary = uuid.uuid4().hex
+    parts = []
+    for key, value in fields.items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode("utf-8"))
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n")
+    parts += [head.encode("utf-8"), data, f"\r\n--{boundary}--\r\n".encode("ascii")]
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def _upload_request(fields, filename, data):
+    if not AUTHKEY:
+        raise RuntimeError("缺少 AUTHKEY：灰机 Wiki 会拦截不带 Authkey 的 API 请求，请在 .env 中填写")
+    fields = dict(fields, action="upload", format="json", formatversion="2")
+    body, content_type = _multipart(fields, filename, data)
+    headers = {"X-authkey": AUTHKEY, "User-Agent": USER_AGENT, "Content-Type": content_type}
+    request = urllib.request.Request(BASE_URL, data=body, headers=headers)
+    result = json.loads(_opener.open(request, timeout=600).read())
+    if "error" in result:
+        error = result["error"]
+        raise RuntimeError(f"API 错误 {error.get('code')}：{error.get('info')}")
+    return result["upload"]
+
+
+def upload(path, name=None, comment="", text=None, overwrite=False, ignore_warnings=False):
+    """上传一个本地文件，返回 (文件名, 结果)。结果是 'uploaded' 或 'unchanged'。
+
+    同名文件已存在且内容不同时需要 overwrite=True；站点给出其他警告（内容与别的文件相同、
+    同名文件曾被删除等）时默认不上传，确认无误后用 ignore_warnings=True。
+    text 是文件页内容，只在首次上传时生效。调用前先 login()。
+    """
+    if not _account:
+        raise RuntimeError("上传前请先 login()")
+    name = _file_name(name or os.path.basename(path))
+    with open(path, "rb") as f:
+        data = f.read()
+    info = _file_info(name)
+    if info["redirect"]:
+        # 传到重定向页名下，文件页仍然跳走，新图看不到。
+        raise RuntimeError(f"File:{name} 是重定向页，先删除该重定向或改用目标文件名")
+    if info["url"]:
+        if info["sha1"] == hashlib.sha1(data).hexdigest():
+            return name, "unchanged"
+        if not overwrite:
+            raise RuntimeError(f"File:{name} 已存在且内容不同，确认要覆盖时加 --overwrite")
+    fields = {"filename": name, "comment": comment, "token": _token(), "assertuser": _account["name"]}
+    if text is not None:
+        fields["text"] = text
+    result = _upload_request(fields, name, data)
+    if result.get("result") == "Warning":
+        warnings = dict(result.get("warnings", {}))
+        if overwrite:
+            warnings.pop("exists", None)
+        if warnings and not ignore_warnings:
+            detail = "；".join(f"{key}={json.dumps(value, ensure_ascii=False)}" for key, value in warnings.items())
+            raise RuntimeError(f"File:{name} 没有上传，站点警告：{detail}（确认无误后加 --ignore-warnings）")
+        result = _upload_request(dict(fields, ignorewarnings="1"), name, data)
+    if result.get("result") != "Success":
+        raise RuntimeError(f"File:{name} 上传失败：{json.dumps(result, ensure_ascii=False)}")
+    return name, "uploaded"
 
 
 # ── 英文镜像（只读） ─────────────────────────────────────────
@@ -976,6 +1114,21 @@ def _cli():
     p = sub.add_parser("purge", help="清除页面缓存")
     p.add_argument("titles", nargs="+")
     p.add_argument("--links", action="store_true", help="同时刷新链接表与分类")
+    p = sub.add_parser("download", help="下载文件原图")
+    p.add_argument("titles", nargs="+", help="文件名，可带“文件:”或“File:”前缀")
+    p.add_argument("-o", "--output", help="保存目录，默认本地镜像下的“文件”目录")
+    p.add_argument("--en", action="store_true", help="从英文维基下载")
+    p.add_argument("--force", action="store_true", help="覆盖内容不同的本地同名文件")
+    p = sub.add_parser("upload", help="上传本地文件")
+    p.add_argument("files", nargs="+")
+    p.add_argument("-s", "--summary", default="", help="上传摘要")
+    p.add_argument("--name", help="目标文件名，默认用本地文件名；只能配一个文件")
+    group = p.add_mutually_exclusive_group()
+    group.add_argument("--text", help="文件页内容（仅首次上传生效）")
+    group.add_argument("--text-file", help="从文件读取文件页内容")
+    p.add_argument("--bot", action="store_true", help="使用机器人账号")
+    p.add_argument("--overwrite", action="store_true", help="覆盖线上内容不同的同名文件")
+    p.add_argument("--ignore-warnings", action="store_true", help="忽略站点给出的上传警告")
     args = parser.parse_args()
 
     if args.command == "whoami":
@@ -1020,6 +1173,22 @@ def _cli():
         if not (args.code or args.file):
             raise RuntimeError("请给出 Lua 代码，或用 -f 指定文件")
         print(lua(_read(args.file) if args.file else args.code))
+    elif args.command == "download":
+        for title in args.titles:
+            path, written = download(title, dest=args.output, en=args.en, force=args.force)
+            print(f"{'已下载' if written else '无变化'}：{title} → {path}")
+    elif args.command == "upload":
+        if args.name and len(args.files) > 1:
+            raise RuntimeError("--name 只能配一个文件")
+        missing = [path for path in args.files if not os.path.isfile(path)]
+        if missing:
+            raise RuntimeError(f"找不到本地文件：{'、'.join(missing)}")
+        text = _read(args.text_file) if args.text_file else args.text
+        print(f"已登录：{login(bot=args.bot)}")
+        for path in args.files:
+            name, result = upload(path, name=args.name, comment=args.summary, text=text,
+                                  overwrite=args.overwrite, ignore_warnings=args.ignore_warnings)
+            print(f"File:{name}：{'已上传' if result == 'uploaded' else '无变化'}")
     elif args.command == "purge":
         for item in purge(args.titles, links=args.links):
             print(f"{item['title']}：{'已清除' if 'purged' in item else '未清除'}")

@@ -114,7 +114,14 @@ GTNH-Huijiwiki-Editing/
 
 主命名空间页面的标题里带半角冒号时（例如物品名“魔力透镜:速度”），`wiki.py` 把冒号前的部分当作命名空间文件夹：文件要放在 `wikitext/魔力透镜/速度.wikitext`，而不是 `wikitext/0/魔力透镜:速度.wikitext`。后者在 Windows 上会被当作 NTFS 备用数据流，实际只创建一个名为“魔力透镜”的空文件，推送时找不到文件。脚本生成这类文件时用 `os.path.join(wikitext, *标题.split(':'))`，生成后用 `ls` 确认。
 
-上传图片等文件时，使用[工具链](https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Toolchain)中的 `wiki.py`（`python wiki.py push --upload 图片…`），本工具不处理文件上传。
+下载和上传文件：
+
+| 命令 | 说明 |
+|---|---|
+| `python wiki.py download 文件名… [-o 目录] [--en] [--force]` | 下载原图（文件页重定向时跟随到目标），默认存到 `wikitext/文件/`；`--en` 从英文维基下载，存到 `wikitext-en/文件/`。本地有内容不同的同名文件时要加 `--force` 才覆盖 |
+| `python wiki.py upload 文件… [-s 摘要] [--name 目标名] [--text-file 说明] [--bot]` | 上传文件。线上同名文件内容相同则跳过，内容不同要加 `--overwrite`；目标名是重定向页时拒绝上传；站点给出其他警告（与别的文件重复、同名文件曾被删除等）时停下，确认后加 `--ignore-warnings`。`--text` / `--text-file` 只在首次上传时写入文件页 |
+
+上传前确认图片的来源和授权，说明页写明出处。成批上传工具链生成的图标和数据图片时，仍使用[工具链](https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Toolchain)的 `wiki.py`。
 
 本地 `wikitext/` 是线上页面的镜像，不是 Git 仓库：不要用 Git 提交、分支来管理页面编辑。
 
