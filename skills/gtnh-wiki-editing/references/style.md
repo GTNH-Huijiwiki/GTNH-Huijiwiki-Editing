@@ -108,7 +108,8 @@ python wiki.py lua "for name,m in pairs(require('Module:Database').queryMaterial
 |属性-来源模组=[[Gregtech]]
 |属性-源代码=[https://github.com/GTNewHorizons/GT5-Unofficial/blob/master/… Pollution.java]
 |属性-英文维基=[https://wiki.gtnewhorizons.com/wiki/Pollution Pollution]
-|信息-页签内容=[[File:污染-终极雾霾.png]]<div class="infobox-caption">污染超过700万时的效果</div>
+|信息-页签内容=[[File:污染-终极雾霾.png]]
+|信息-页签说明=污染超过700万时的效果
 }}
 '''污染'''是……
 ```
@@ -117,7 +118,7 @@ python wiki.py lua "for name,m in pairs(require('Module:Database').queryMaterial
 
 - **`{{Version}}`**：页首声明这一页的内容核对于哪个游戏版本，例如 `{{Version|2.9.0}}`。模板会把落后于最新版本的页面归入“可能过时”分类，所以版本号必须是你实际核对过的版本，不要为了消掉提示随手改。模组页面要写 `source`（如 `{{Version|0.2.0p27|source=ph}}`）；内容已经不再适用时写 `deprecated=失效版本`，不知道从哪个版本起失效写 `deprecated=未知`。不填版本会被归入“未注明内容版本的页面”。它与[历史章节](#历史章节)里的 `{{VersionLabel}}` 不同：`Version` 只在页首出现一次，说明整页适用于哪个版本；`VersionLabel` 只在历史章节里标注某项变动发生的版本。各参数与比较规则见[模板:Version](https://gtnh.huijiwiki.com/wiki/模板:Version)。
 - **`{{AIGC}}`**：机制页面最容易出现 AI 撰写的主观内容（机制总览、玩法建议、评价），这类页面在人工校对前必须加上，并写明哪部分由 AI 撰写、核对到什么程度，例如 `{{AIGC|本页由 AI 重写为机制总览，细节在各机制页面中按源码核对，待人工校对}}`。只有某一章节由 AI 撰写时，把模板放在该章节开头，不要放在页首。校对完成后移除。判断标准见[AI 生成内容](#ai-生成内容)。
-- **`{{条目/Infobox}}`**：给没有关联物品的主题绘制信息框，放在正文开头。所有属性都是手工填写的单个值，未填不显示，不查询数据库。这类页面应填写 `属性-英文名`、`属性-来源模组`、`属性-源代码`（闭源写“（闭源）”）和 `属性-英文维基`；有代表图片时放进 `信息-页签内容`，用 `<div class="infobox-caption">` 写说明。值里的字面逗号写成 `\,`，并列内容用“ / ”分隔。有对应物品的页面用[模板:条目](https://gtnh.huijiwiki.com/wiki/模板:条目)及其类型模板，不要用本模板。完整参数见[模板:条目/Infobox](https://gtnh.huijiwiki.com/wiki/模板:条目/Infobox)。
+- **`{{条目/Infobox}}`**：给没有关联物品的主题绘制信息框，放在正文开头。所有属性都是手工填写的单个值，未填不显示，不查询数据库。这类页面应填写 `属性-英文名`、`属性-来源模组`、`属性-源代码`（闭源写“（闭源）”）和 `属性-英文维基`；有代表图片时放进 `信息-页签内容`，图下说明填 `信息-页签说明`（按顺序对应，格式相同），不在页签内容里手写 div。值里的字面逗号写成 `\,`，并列内容用“ / ”分隔。有对应物品的页面用[模板:条目](https://gtnh.huijiwiki.com/wiki/模板:条目)及其类型模板，不要用本模板。完整参数见[模板:条目/Infobox](https://gtnh.huijiwiki.com/wiki/模板:条目/Infobox)。
 
 ## 写作风格
 
