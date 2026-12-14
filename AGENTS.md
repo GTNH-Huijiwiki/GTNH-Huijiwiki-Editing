@@ -20,7 +20,7 @@
 
 适用于克隆本仓库来编辑维基的人和 AI 代理：
 
-- 在仓库根目录运行 `python wiki.py …`（拉取、预览、保存、清缓存、查询数据库）。它转发到技能中的 `scripts/wiki.py`。
+- 在仓库根目录运行 `python wiki.py …`（拉取、预览、保存、清缓存、查询数据库、下载和上传文件）。它转发到技能中的 `scripts/wiki.py`。
 - 账号与 Authkey 放在根目录的 `.env`（由 `skills/gtnh-wiki-editing/scripts/.env.example` 复制）；本地镜像在 `wikitext/`。两者都不提交。
 - 对照英文维基时用 `python wiki.py pull --en …`，只读拉到与 `wikitext/` 平行的 `wikitext-en/`，同样不提交。
 - 每个任务开始时建立 `logs/<YYYY-MM-DD>-<任务名>/`，放改动前的备份、临时脚本、查询结果和 `记录.md`。
