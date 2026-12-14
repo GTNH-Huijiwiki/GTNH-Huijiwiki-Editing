@@ -18,6 +18,7 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 |---|---|---|
 | [自动化编辑流程](references/automation.md) | Authkey 与账号、编辑工具、[拉取英文维基对照](references/automation.md#英文维基镜像)、标准流程、缓存与核对、GitHub 仓库与自动化 | 编辑者、维护者 |
 | [维基技术现状](references/wiki-tech.md) | 灰机 MongoDB、`Data:` 数据库与版本、查询模块、条目模板与数据库的关联 | 维护者为主，编辑者了解即可 |
+| [前端零件规范](references/gadgets.md) | 平台限制、组件开发、深浅色主题、加载策略、编写细节与上线流程 | 维护者 |
 | [推荐编辑规范](references/style.md) | 事实核查方法、沙盒测试、数据库联动模板、条目要点、机制叙述页面的页首模板（Version、AIGC、条目/Infobox）、写作风格（历史章节、AI 生成内容、参考英文维基）与维护规范 | 编辑者、维护者 |
 | [同步英文维基](references/enwiki-sync.md) | 判断有效新增、按本站结构与条目模板合并、状态页的审计与维护、事实核对、脚注与图片搬运 | 编辑者、维护者 |
 | [scripts/enwiki_status.py](scripts/enwiki_status.py) | 比对同步状态页与英文镜像，按实际核对范围改状态页 | 编辑者、维护者 |
@@ -31,7 +32,7 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 2. 每个任务先建立[任务日志](references/automation.md#任务日志)文件夹；每次编辑都走「拉取 → 修改 → 预览 → 保存 → 清缓存 → 核对」。
 3. 写任何事实之前，按[推荐编辑规范](references/style.md#事实核查)核查：先查线上数据库，拿不准就看源码，大规模核对用本地导出。
 
-**维护者**：在上面的基础上，改动任何读取数据库的模板或模块之前，先读[维基技术现状](references/wiki-tech.md)，弄清数据来自哪个 `Data:` 页面、由哪个模块查询、会影响哪些条目。
+**维护者**：在上面的基础上，改动任何读取数据库的模板或模块之前，先读[维基技术现状](references/wiki-tech.md)，弄清数据来自哪个 `Data:` 页面、由哪个模块查询、会影响哪些条目；改动前端脚本、样式或零件之前，先读[前端零件规范](references/gadgets.md)。
 
 ## 总原则
 
