@@ -97,19 +97,28 @@ USER_AGENT = "GTNH-Huijiwiki-Editing/wiki.py"
 _opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
 _account = None
 _reauth_lock = threading.Lock()
+_login_lock = threading.RLock()
+_auto_logging_in = False
 
 # ── 请求 ────────────────────────────────────────────────────
+
+
+def _send(params):
+    """发一次请求，返回解析后的结果，不检查 API 错误。"""
+    req_data = urllib.parse.urlencode(params).encode("utf-8")
+    headers = {"X-authkey": AUTHKEY, "User-Agent": USER_AGENT}
+    req = urllib.request.Request(BASE_URL, data=req_data, headers=headers)
+    return json.loads(_opener.open(req, timeout=120).read())
 
 
 def _request(params):
     if not AUTHKEY:
         raise RuntimeError("缺少 AUTHKEY：灰机 Wiki 会拦截不带 Authkey 的 API 请求，请在 .env 中填写")
     params = dict(params, format="json", formatversion="2")
-    headers = {"X-authkey": AUTHKEY, "User-Agent": USER_AGENT}
     # 读请求也用 POST：GET 结果可能被 CDN 缓存，读到旧版本会让冲突检测失效。
-    data = urllib.parse.urlencode(params).encode("utf-8")
-    req = urllib.request.Request(BASE_URL, data=data, headers=headers)
-    result = json.loads(_opener.open(req, timeout=120).read())
+    result = _send(params)
+    if result.get("error", {}).get("code") == "huiji-gate-denied" and _auto_login():
+        result = _send(params)
     if "error" in result:
         error = result["error"]
         raise RuntimeError(f"API 错误 {error.get('code')}：{error.get('info')}")
@@ -154,6 +163,9 @@ def en_api(**params):
 
 
 def _token(kind="csrf"):
+    # 匿名会话可能照样取到占位令牌，之后的请求才被拒绝，重发时令牌已经失效，所以取令牌前就登录。
+    if kind != "login":
+        _auto_login()
     return api_get(action="query", meta="tokens", type=kind)["query"]["tokens"][kind + "token"]
 
 
@@ -184,6 +196,30 @@ def login(bot=False):
             raise RuntimeError(f"机器人账号核对失败：API 返回 {name}")
     _account = {"name": name, "bot": bot, "reauth_generation": 0}
     return name
+
+
+def _auto_login():
+    """灰机拒绝只带 Authkey 的请求（huiji-gate-denied），读取也要有会话。
+
+    优先登录机器人账号，没有则用个人账号；.env 里都没填时不登录。返回现在是否已有会话。
+    这样得到的会话只用于读取和清缓存，保存与上传仍须显式调用 login()。
+    """
+    global _auto_logging_in
+    with _login_lock:
+        if _account:
+            return True
+        if _auto_logging_in:  # login() 自己发出的请求
+            return False
+        for prefix in ("BOT", "EDITOR"):
+            if os.environ.get(prefix + "_USERNAME") and os.environ.get(prefix + "_PASSWORD"):
+                _auto_logging_in = True
+                try:
+                    login(bot=prefix == "BOT")
+                finally:
+                    _auto_logging_in = False
+                _account["auto"] = True
+                return True
+        return False
 
 
 def _reauthenticate(operation):
@@ -235,6 +271,8 @@ def edit(title, text, summary, bot=False, minor=False, baserevid=None, basetimes
     """保存页面。bot=True 时要求已用机器人账号登录，并带 bot=1。"""
     if bot and not (_account and _account["bot"]):
         raise RuntimeError("机器人编辑前请先 login(bot=True)")
+    if _account and _account.get("auto"):
+        raise RuntimeError("保存前请先 login() 或 login(bot=True)")
     params = {"action": "edit", "title": title, "text": text, "summary": summary, "token": _token()}
     if bot:
         params["bot"] = "1"
@@ -281,7 +319,7 @@ def parse(text, title, prop="text|categories|limitreportdata", en=False):
 
 
 def lua(code, module="Module:沙盒/wiki.py"):
-    """在 Scribunto 控制台运行一段 Lua，返回 mw.log 输出与返回值。不需要登录，不会保存任何页面。
+    """在 Scribunto 控制台运行一段 Lua，返回 mw.log 输出与返回值。不需要事先登录（灰机要求会话时自动登录），不会保存任何页面。
 
     例：lua("local D=require('Module:Database'); mw.logObject(D.queryMaterial('氮').OrePrefixes)")
     """
@@ -600,7 +638,7 @@ def upload(path, name=None, comment="", text=None, overwrite=False, ignore_warni
     同名文件曾被删除等）时默认不上传，确认无误后用 ignore_warnings=True。
     text 是文件页内容，只在首次上传时生效。调用前先 login()。
     """
-    if not _account:
+    if not _account or _account.get("auto"):
         raise RuntimeError("上传前请先 login()")
     name = _file_name(name or os.path.basename(path))
     with open(path, "rb") as f:
