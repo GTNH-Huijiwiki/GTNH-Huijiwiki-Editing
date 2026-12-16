@@ -54,6 +54,12 @@ class PullTests(unittest.TestCase):
         for title in ("甲", "乙"):
             self.assertTrue(os.path.exists(wiki.title_to_path(title, "wikitext")), title)
 
+    def test_html_and_widget_titles_share_one_folder(self):
+        for title in ("Html:示例", "微件:示例"):
+            path = wiki.title_to_path(title, "wikitext")
+            self.assertEqual(path, os.path.join(wiki.WIKI_DIR, "微件", "示例.wikitext"))
+            self.assertEqual(wiki.path_to_title(path), "微件:示例")
+
     def test_all_pages_present_raises_nothing(self):
         with contextlib.redirect_stdout(io.StringIO()):
             wiki._cli_pull(self._args(["甲", "乙"]))
