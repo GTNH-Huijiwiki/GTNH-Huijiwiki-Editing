@@ -340,7 +340,7 @@ def purge(titles, links=False):
 # ── 本地镜像 ─────────────────────────────────────────────────
 
 _NS_DIRS = {"Template": "模板", "Module": "模块", "Gadget": "零件", "Gadget definition": "零件定义",
-            "Category": "分类", "File": "文件", "Html": "微件"}
+            "Category": "分类", "File": "文件"}
 _EXT = {"wikitext": ".wikitext", "Scribunto": ".lua", "javascript": ".js", "css": ".css",
         "sanitized-css": ".css", "json": ".json"}
 _UNSAFE = [("%", "%25"), (":", "%3A"), ("\\", "%5C"), ("*", "%2A"), ("?", "%3F"),
