@@ -146,7 +146,7 @@ python wiki.py lua "for name,m in pairs(require('Module:Database').queryMaterial
 - **不写 Markdown 语法**：加粗用 `'''文字'''`，斜体用 `''文字''`，不使用 `**文字**`、反引号和 `#` 标题。
 - **表格后面不放 `<ref>`**：脚注会单独占一行。引用挂在表格前引导句的句末。
 - **内容图片不写空的 `link=`**：默认让图片链接到文件页，只有图片本身另有链接目标，或属于纯装饰时才指定 `link`。
-- **公式用 [模板:Math](https://gtnh.huijiwiki.com/wiki/模板:Math)**：用 LaTeX 书写，不直接写裸的 `$$…$$` 或 `\( … \)`。行内公式写 `{{math|1=公式}}`；公式含等号时必须写 `1=`。独占一行的公式加 `|line=1`。页面尚未加载 MathJax 时，页面中加一次 `{{#html:MathJax3}}`。公式需要接入[公式计算器](https://gtnh.huijiwiki.com/wiki/微件:MathJaxCalc/doc)时，使用模板的 `calc` 等参数。公式末尾是 `}` 时，在它与模板结束符之间加空格（`{{math|1= \text{耐久} |line=1}}`），避免出现连续的 `}}`；写在条目模板参数里的公式同样适用，见[模板参数里的花括号](wiki-tech.md)。
+- **公式用 [模板:Math](https://gtnh.huijiwiki.com/wiki/模板:Math)**：用 LaTeX 书写，不直接写裸的 `$$…$$` 或 `\( … \)`。行内公式写 `{{math|1=公式}}`；公式含等号时必须写 `1=`。独占一行的公式加 `|line=1`。页面尚未加载 MathJax 时，页面中加一次 `{{#html:MathJax3}}`。公式需要接入[公式计算器](https://gtnh.huijiwiki.com/wiki/Html:MathJaxCalc/doc)时，使用模板的 `calc` 等参数。公式末尾是 `}` 时，在它与模板结束符之间加空格（`{{math|1= \text{耐久} |line=1}}`），避免出现连续的 `}}`；写在条目模板参数里的公式同样适用，见[模板参数里的花括号](wiki-tech.md)。
 
 ### 标题与章节结构
 
