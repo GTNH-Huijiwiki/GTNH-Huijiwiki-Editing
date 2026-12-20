@@ -115,6 +115,7 @@ Project:Database 的字段说明有时落后于实际数据。写模块前，先
 | [条目/维度](https://gtnh.huijiwiki.com/wiki/模板:条目/维度) | 维度 | `gtnhdimension`、矿脉生成配方 |
 | [条目/生物](https://gtnh.huijiwiki.com/wiki/模板:条目/生物) | 生物 | [Data:生物实体.tabx](https://gtnh.huijiwiki.com/wiki/Data:生物实体.tabx)、页面内的生物信息框，以及按实体反查的 `Quests` |
 | [条目/任务章节](https://gtnh.huijiwiki.com/wiki/模板:条目/任务章节) | 任务书章节 | `QuestLines`、`Quests` |
+| [条目/版本](https://gtnh.huijiwiki.com/wiki/模板:条目/版本) | 整合包版本页（`版本/X.Y.Z`） | [Data:Version.tab](https://gtnh.huijiwiki.com/wiki/Data:Version.tab)、更新历史的 `Data:History` 数据表 |
 | [条目/Infobox](https://gtnh.huijiwiki.com/wiki/模板:条目/Infobox) | 机制、综述等无关联物品的页面 | 不查询数据库 |
 
 ### 关联与版本
