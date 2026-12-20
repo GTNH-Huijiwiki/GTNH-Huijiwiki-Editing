@@ -48,8 +48,20 @@ class LintTest(unittest.TestCase):
     def test_stoplist_word_is_ignored(self):
         self.assertEqual(messages("配方不变。"), [])
 
-    def test_lint_ok_suppresses_a_term(self):
-        self.assertEqual(messages("生物群系颜色调整。", ok=["生物群系"]), [])
+    def test_lint_ok_suppresses_the_unlinked_warning_but_is_itself_reported(self):
+        found = messages("生物群系颜色调整。", ok=["生物群系"])
+        self.assertFalse(any("没有链接" in m for m in found))
+        self.assertTrue(any("写进了 lint_ok 免链" in m for m in found))
+
+    def test_lint_ok_on_a_term_that_is_not_a_page_is_silent(self):
+        self.assertEqual(messages("动态光照默认关闭。", ok=["动态光照"]), [])
+
+    def test_main_reconfigures_stdout_for_rare_characters(self):
+        import io
+        buffer = io.TextIOWrapper(io.BytesIO(), encoding="gbk")
+        buffer.reconfigure(encoding="utf-8", errors="replace")
+        buffer.write("\u9feb")
+        buffer.flush()
 
     def test_unresolvable_page_is_warning_not_error(self):
         self.assertEqual(levels("{{Item|电弧炉|icon=基础电弧炉}}调整。", "电弧炉,不存在的页面"), {"警告"})

@@ -148,6 +148,9 @@ def lint_note(text, pages, lint_ok, dic):
         else:
             out.append(("警告", "“%s”是本站页面名，没有链接：物品、方块、生物写 {{Item|%s}}，机制与主题页写 [[%s]]；确不该链时写入 lint_ok"
                         % (term, term, term)))
+    for term in sorted(lint_ok):
+        if term in unmasked and term not in linked and dic.resolves(term):
+            out.append(("警告", "“%s”是本站已有页面却写进了 lint_ok 免链：只有该词在这里指的不是那个页面时才能豁免，否则改成 {{Item|%s}} 或 [[%s]]" % (term, term, term)))
     names = [p.strip() for p in pages.split(",") if p.strip()] if isinstance(pages, str) else list(pages or [])
     for name in names:
         if not dic.resolves(name):
@@ -206,6 +209,9 @@ def read_stoplist():
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # Windows 默认 GBK，遇到生僻字会崩溃
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--decisions", help="迁移决定文件")
