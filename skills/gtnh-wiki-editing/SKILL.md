@@ -22,9 +22,10 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 | [前端零件规范](references/gadgets.md) | 平台限制、组件开发、深浅色主题、加载策略、编写细节与上线流程 | 维护者 |
 | [推荐编辑规范](references/style.md) | 事实核查方法、沙盒测试、数据库联动模板、条目要点、机制叙述页面的页首模板（Version、AIGC、条目/Infobox）、写作风格（历史章节、AI 生成内容、参考英文维基）与维护规范 | 编辑者、维护者 |
 | [同步英文维基](references/enwiki-sync.md) | 判断有效新增、按本站结构与条目模板合并、状态页的审计与维护、事实核对、脚注与图片搬运 | 编辑者、维护者 |
-| [更新历史回读规范](references/history.md) | 给更新历史写注释、迁移手写历史：主题优先的步骤、重要度标准、写注释的补充要求、手写历史与正文的处理、自检与交接；数据结构与注释写作规范见 [Project:历史重构](https://gtnh.huijiwiki.com/wiki/Project:历史重构) | 编辑者、维护者 |
+| [更新历史回读规范](references/history.md) | 写某页面或主题的历史、给更新历史写注释、迁移手写历史：默认做法、主题优先的步骤、写入方法、重要度标准、写注释的补充要求、手写历史与正文的处理、自检与交接；数据结构与注释写作规范见 [Project:历史重构](https://gtnh.huijiwiki.com/wiki/Project:历史重构) | 编辑者、维护者 |
 | [scripts/enwiki_status.py](scripts/enwiki_status.py) | 比对同步状态页与英文镜像，按实际核对范围改状态页 | 编辑者、维护者 |
 | [scripts/history_lint.py](scripts/history_lint.py) | 检查更新历史注释（Data:History/Notes）的链接、系列总称、涉及页面、文风与图标；规范见[Project:历史重构](https://gtnh.huijiwiki.com/wiki/Project:历史重构)的“注释写作规范” | 编辑者、维护者 |
+| [scripts/history_notes.py](scripts/history_notes.py) | 按决定文件新增或修改更新历史注释：默认预览，写入前备份、写入后回读；用法见[更新历史回读规范](references/history.md#写入注释) | 编辑者、维护者 |
 | [scripts/wiki.py](scripts/wiki.py) | 编辑者版命令行工具：拉取、预览、保存、清缓存、查询数据库、下载和上传文件，以及只读拉取英文维基 | 编辑者、维护者 |
 
 ## 最短路径
