@@ -22,7 +22,7 @@ OLD = [1234, "done", "", "routine", "钢", "原说明。", ""]
 
 
 class FakePages:
-    """PR 表里只有 1234 与 1235，Notes 里只有 1234。"""
+    """PR 表收录两个原 PR 和两个回移 PR，Notes 里只有 1234。"""
 
     def __init__(self):
         doc = notes.page_doc(None)
@@ -30,7 +30,14 @@ class FakePages:
         self.note_text = json.dumps(doc, ensure_ascii=False)
 
     def pr_row(self, repo, number):
-        return {"number": number, "pack_version": "2.8.0"} if number in (1234, 1235) else None
+        if number in (1234, 1235):
+            return {"number": number, "pack_version": "2.8.0"}
+        if number in (1236, 1238):
+            return {"number": number, "pack_version": "2.8.1", "origin": number - 1}
+        return None
+
+    def backports(self, repo, number):
+        return [self.pr_row(repo, 1238)] if number == 1237 else []
 
     def get(self, title):
         return {"text": self.note_text, "revid": 1, "timestamp": "t"}
@@ -93,6 +100,21 @@ class BuildTest(unittest.TestCase):
     def test_no_change_writes_nothing(self):
         errors, changed, _ = notes.build([{"pr": "A#1234", "pages": ["钢"]}], FakePages())
         self.assertEqual((errors, changed), ([], {}))
+
+    def test_backport_is_rejected_as_source_or_target(self):
+        errors, changed, _ = notes.build([
+            {"pr": "A#1236", "text": "说明。"},
+            {"pr": "A#1234", "merge_into": "A#1236"}
+        ], FakePages())
+        self.assertEqual(changed, {})
+        self.assertEqual(len(errors), 2)
+        self.assertTrue(all("原 PR A#1235" in error for error in errors))
+
+    def test_unindexed_original_with_backport_can_be_annotated(self):
+        errors, changed, report = notes.build([{"pr": "A#1237", "text": "说明。"}], FakePages())
+        self.assertEqual(errors, [])
+        self.assertEqual(changed[notes.notes_title("A", 1237)][1]["data"][-1][0], 1237)
+        self.assertEqual(report[0][1], "2.8.1")
 
 
 class CommitPages(FakePages):
