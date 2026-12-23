@@ -12,6 +12,7 @@ https://gtnh.huijiwiki.com/wiki/Project:历史重构 的“注释写作规范”
 
 检查项：
   错误  含 Markdown、版本号或破折号；单元格超过 400 字符或含换行；{{Item}} 显示不出图标（仅 --icons）
+        线上回移注释行带有说明字段或状态不是 skip
   警告  涉及页面里的名称现在没有对应页面（可能是红链物品，也可能写错）；说明里出现了本站页面名或系列名，
         却没有用 {{Item}} 或 [[链接]] 包住；同一词重复套 Item；说明里套了 {{Item}} 却没有列入涉及页面；
         说明里是系列的某一档却没有写总称；出现禁用的口语词
@@ -176,15 +177,43 @@ def broken_icons(texts):
     return broken
 
 
-def online_notes(repo):
+def data_namespace():
     wiki = _wiki()
     namespaces = wiki.api_get(action="query", meta="siteinfo", siprop="namespaces")["query"]["namespaces"]
-    data_ns = next(int(key) for key, value in namespaces.items() if value.get("name") == "Data")
+    return next(int(key) for key, value in namespaces.items() if value.get("name") == "Data")
+
+
+def backport_errors(doc, pr_doc, repo):
+    pr_fields = [field["name"] for field in pr_doc["schema"]["fields"]]
+    if "origin" not in pr_fields:
+        return
+    origin_column = pr_fields.index("origin")
+    origins = {row[0]: row[origin_column] for row in pr_doc["data"]
+               if len(row) > origin_column and int(row[origin_column] or 0) > 0}
+    names = [field["name"] for field in doc["schema"]["fields"]]
+    for row in doc["data"]:
+        origin = origins.get(row[0])
+        if not origin:
+            continue
+        cells = dict(zip(names, row))
+        if cells.get("status") != "skip" or any(value for field, value in cells.items()
+                                                if field not in ("number", "status")):
+            yield ("%s#%s" % (repo, row[0]), "回移行只保留 PR 编号与 skip 状态，说明写在原 PR %s#%s" %
+                   (repo, origin))
+
+
+def online_notes(repo, structural_errors):
+    wiki = _wiki()
+    data_ns = data_namespace()
     for table, mark in (("Notes", "#"), ("DirectNotes", "@")):
         prefix = "History/%s/%s" % (table, repo + "/" if repo else "")
         for title in list_pages(apnamespace=data_ns, apprefix=prefix):
             shard_repo = title.split("/")[2]
             doc = json.loads(wiki.get_page(title)["text"])
+            if table == "Notes":
+                pr_text = wiki.get_page(title.replace("/Notes/", "/PR/", 1))["text"]
+                if pr_text:
+                    structural_errors.extend(backport_errors(doc, json.loads(pr_text), shard_repo))
             names = [field["name"] for field in doc["schema"]["fields"]]
             for row in doc["data"]:
                 record = dict(zip(names, row))
@@ -225,9 +254,12 @@ def main():
     parser.add_argument("--icons", action="store_true", help="渲染 {{Item}}，检查显示不出图标的")
     args = parser.parse_args()
     dic = Dictionary(load_dictionary(args.refresh), read_stoplist())
-    notes = list(decision_notes(args.decisions) if args.decisions else online_notes(args.repo))
+    structural_errors = []
+    notes = list(decision_notes(args.decisions) if args.decisions else online_notes(args.repo, structural_errors))
     broken = broken_icons([note[1] for note in notes]) if args.icons else set()
-    errors = warnings = 0
+    errors, warnings = len(structural_errors), 0
+    for key, message in structural_errors:
+        print("%s\t错误\t%s" % (key, message))
     for key, text, pages, lint_ok in notes:
         for call in ITEM_CALL.findall(text):
             if call in broken:

@@ -23,6 +23,7 @@
 
 规则：
   还没有注释的 PR 或提交新增一行，必须有 text（并入别的来源时用 merge_into，可不写 text）。
+  回移的说明写在原 PR 上。pr 和 merge_into 都填写原 PR 编号。
   提交按页面找行：pages 与哪一行有交集就改哪一行；都没有交集时，说明与某行相同则并入该行，
   否则新增一行。提交只有一行时可以不写 pages。
   提交第一次写入时还要写 version（最早包含它的整合包版本）；版本由日期推出时写 "approx": true。
@@ -308,20 +309,37 @@ class Pages:
         self.cache = {}
         self.commits = {}
         self.version_names = None
+        self.pr_shards = {}
+        self.repo_backports = {}
 
     def get(self, title):
         if title not in self.cache:
             self.cache[title] = _wiki().get_page(title)
         return self.cache[title]
 
+    def pr_rows(self, title):
+        if title not in self.pr_shards:
+            text = self.get(title)["text"]
+            doc = json.loads(text) if text else {"schema": {"fields": []}, "data": []}
+            names = [field["name"] for field in doc["schema"]["fields"]]
+            self.pr_shards[title] = {row[0]: dict(zip(names, row)) for row in doc["data"]}
+        return self.pr_shards[title]
+
     def pr_row(self, repo, number):
-        text = self.get(pr_title(repo, number))["text"]
-        if not text:
-            return None
-        doc = json.loads(text)
-        names = [field["name"] for field in doc["schema"]["fields"]]
-        row = rows_of(doc).get(number)
-        return dict(zip(names, row)) if row else None
+        return self.pr_rows(pr_title(repo, number)).get(number)
+
+    def backports(self, repo, number):
+        """PR 索引没有原 PR 行时，检查同仓库是否有回移记录。"""
+        if repo not in self.repo_backports:
+            prefix = "History/PR/%s/" % repo
+            by_origin = {}
+            for title in history_lint.list_pages(apnamespace=history_lint.data_namespace(), apprefix=prefix):
+                for row in self.pr_rows(title).values():
+                    origin = int(row.get("origin") or 0)
+                    if origin > 0:
+                        by_origin.setdefault(origin, []).append(row)
+            self.repo_backports[repo] = by_origin
+        return self.repo_backports[repo].get(number, [])
 
     def rows(self, title, ident):
         text = self.get(title)["text"]
@@ -377,12 +395,21 @@ def show(names, pages):
             repo, number = split_pr(name)
             pr = pages.pr_row(repo, number)
             if not pr:
-                print("%s\tPR 表里没有" % name)
-                continue
-            print("%s\t版本 %s\t%s" % (name, pr.get("pack_version", ""), pr.get("title", "")))
-            for key, label in (("origin", "回移自"), ("shipped_in", "随版本发布"), ("shipped_by", "经由 PR")):
-                if pr.get(key):
-                    print("\t%s %s" % (label, pr[key]))
+                backports = pages.backports(repo, number)
+                if not backports:
+                    print("%s\tPR 表里没有" % name)
+                    continue
+                print("%s\t原 PR 未列入索引，回移记录：%s" % (
+                    name, "、".join("#%s（%s）" % (row["number"], row.get("pack_version", "")) for row in backports)))
+            else:
+                print("%s\t版本 %s\t%s" % (name, pr.get("pack_version", ""), pr.get("title", "")))
+                origin = int(pr.get("origin") or 0)
+                if origin:
+                    print("\t说明写在原 PR %s#%d" % (repo, origin))
+                    number = origin
+                for key, label in (("shipped_in", "随版本发布"), ("shipped_by", "经由 PR")):
+                    if pr.get(key):
+                        print("\t%s %s" % (label, pr[key]))
             found = pages.rows(notes_title(repo, number), number)
         for row in found:
             record = dict(zip([f[0] for f in FIELDS], row))
@@ -430,6 +457,14 @@ def build(notes, pages):
             continue
         seen.add(name)
         try:
+            target = note.get("merge_into")
+            if target and PR_NAME.fullmatch(target):
+                target_repo, target_number = split_pr(target)
+                target_pr = pages.pr_row(target_repo, target_number)
+                target_origin = int((target_pr or {}).get("origin") or 0)
+                if target_origin:
+                    raise ValueError("并入目标 %s 是回移 PR，请指向原 PR %s#%d" %
+                                     (target, target_repo, target_origin))
             if facts:
                 if "version" in note and note["version"] not in pages.versions():
                     raise ValueError("版本表里没有版本 %s" % note["version"])
@@ -451,10 +486,15 @@ def build(notes, pages):
                         action = "修改索引"
             else:
                 pr = pages.pr_row(repo, ident)
-                if not pr:
-                    errors.append("%s\tPR 表里没有这个编号，检查仓库名与编号" % name)
-                    continue
-                version = pr.get("pack_version", "")
+                origin = int((pr or {}).get("origin") or 0)
+                if origin:
+                    raise ValueError("这是回移 PR，请将说明写到原 PR %s#%d" % (repo, origin))
+                backports = pages.backports(repo, ident) if not pr else []
+                if not pr and not backports:
+                    raise ValueError("PR 表里没有这个编号，检查仓库名与编号")
+                version = (pr or {}).get("pack_version", "")
+                if backports:
+                    version = "、".join(sorted({row["pack_version"] for row in backports if row.get("pack_version")}))
                 table = load(notes_title(repo, ident))
                 old = next((r for r in table["rows"] if r[0] == ident), None)
                 row, action, hints = merge(old, note, ident)
