@@ -95,6 +95,76 @@ class BuildTest(unittest.TestCase):
         self.assertEqual((errors, changed), ([], {}))
 
 
+class CommitPages(FakePages):
+    """提交索引与提交注释都还是空的。"""
+
+    def get(self, title):
+        return {"text": "", "revid": 0, "timestamp": ""}
+
+    def versions(self):
+        return {"1.0.6.0"}
+
+    def commit_facts(self, repo, sha):
+        if not sha.startswith("abcdef0"):
+            return None
+        return {"sha": "abcdef0123", "title": "Initial commit", "author": "someone",
+                "merged_at": "2015-04-23T16:14:22Z", "additions": 1, "deletions": 0, "changed_files": 1}
+
+
+class CommitTest(unittest.TestCase):
+    NOTE = {"commit": "A@abcdef0", "version": "1.0.6.0", "text": "新说明。", "pages": ["钢"]}
+
+    def test_new_commit_writes_index_and_note(self):
+        errors, changed, report = notes.build([dict(self.NOTE)], CommitPages())
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(changed), ["Data:History/Direct/A/2015.tabx", "Data:History/DirectNotes/A/2015.tabx"])
+        note = changed["Data:History/DirectNotes/A/2015.tabx"][1]["data"]
+        self.assertEqual(note, [["abcdef0123", "done", "", "routine", "钢", "新说明。", ""]])
+        self.assertEqual(report[0][:3], ("A@abcdef0123", "1.0.6.0", "新增"))
+
+    def test_pre_release_is_split_like_pr_rows(self):
+        self.assertEqual(notes.split_version("2.9.0-beta-1"), ("2.9.0", "2.9.0-beta-1"))
+        self.assertEqual(notes.split_version("2.2.0.0-RC-1"), ("2.2.0.0", "2.2.0.0-RC-1"))
+        self.assertEqual(notes.split_version("2.8.0"), ("2.8.0", ""))
+
+    def build_two(self, **change):
+        second = dict(self.NOTE, commit="A@abcdef0123", **change)
+        return notes.build([dict(self.NOTE), second], CommitPages())
+
+    def test_different_statements_get_separate_rows(self):
+        errors, changed, _ = self.build_two(text="另一句。", pages=["铁"])
+        self.assertEqual(errors, [])
+        data = changed["Data:History/DirectNotes/A/2015.tabx"][1]["data"]
+        self.assertEqual([(row[4], row[5]) for row in data], [("钢", "新说明。"), ("铁", "另一句。")])
+        self.assertEqual(len(changed["Data:History/Direct/A/2015.tabx"][1]["data"]), 1)
+
+    def test_same_statement_shares_a_row(self):
+        errors, changed, _ = self.build_two(pages=["铁"])
+        self.assertEqual(errors, [])
+        data = changed["Data:History/DirectNotes/A/2015.tabx"][1]["data"]
+        self.assertEqual([row[4] for row in data], ["钢,铁"])
+
+    def test_overlapping_pages_are_rejected(self):
+        errors, _, _ = self.build_two(text="另一句。")
+        self.assertEqual(len(errors), 1)
+
+    def test_bad_commit_input(self):
+        for change in ({"version": "9.9.9"}, {"version": ""}, {"commit": "A@1234567"}, {"commit": "A@XYZ"}):
+            errors, changed, _ = notes.build([dict(self.NOTE, **change)], CommitPages())
+            self.assertTrue(errors, change)
+
+
+class PagesColumnTest(unittest.TestCase):
+    def test_long_page_list_is_split_and_rejoined(self):
+        names = ["页面%03d" % i for i in range(120)]
+        doc = notes.page_doc(None)
+        row = [1, "done", "", "routine", ",".join(names), "说明。", ""]
+        notes.pack(doc, [list(row)])
+        self.assertEqual(doc["schema"]["fields"][-1]["name"], "pages_more")
+        self.assertTrue(all(len(cell) <= 400 for cell in doc["data"][0] if isinstance(cell, str)))
+        self.assertEqual(notes.rows_of(doc)[1], row)
+
+
 class WriteTest(unittest.TestCase):
     def test_page_changed_since_reading_is_not_overwritten(self):
         saved = []

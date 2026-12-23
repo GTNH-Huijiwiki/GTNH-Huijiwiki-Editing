@@ -180,13 +180,17 @@ def online_notes(repo):
     wiki = _wiki()
     namespaces = wiki.api_get(action="query", meta="siteinfo", siprop="namespaces")["query"]["namespaces"]
     data_ns = next(int(key) for key, value in namespaces.items() if value.get("name") == "Data")
-    prefix = "History/Notes/" + (repo + "/" if repo else "")
-    for title in list_pages(apnamespace=data_ns, apprefix=prefix):
-        shard_repo = title.split("/")[2]
-        for row in json.loads(wiki.get_page(title)["text"])["data"]:
-            number, status, _labels, _importance, pages, text, _merge = (row + [""] * 7)[:7]
-            if status == "done" and text:
-                yield "%s#%s" % (shard_repo, number), text, pages, set()
+    for table, mark in (("Notes", "#"), ("DirectNotes", "@")):
+        prefix = "History/%s/%s" % (table, repo + "/" if repo else "")
+        for title in list_pages(apnamespace=data_ns, apprefix=prefix):
+            shard_repo = title.split("/")[2]
+            doc = json.loads(wiki.get_page(title)["text"])
+            names = [field["name"] for field in doc["schema"]["fields"]]
+            for row in doc["data"]:
+                record = dict(zip(names, row))
+                pages = ",".join(p for p in (record.get("pages"), record.get("pages_more")) if p)
+                if record.get("status") == "done" and record.get("text"):
+                    yield "%s%s%s" % (shard_repo, mark, row[0]), record["text"], pages, set()
 
 
 def decision_notes(path):
@@ -195,10 +199,10 @@ def decision_notes(path):
     for page, spec in decisions.get("pages", {}).items():
         for note in spec.get("notes", []):
             if note.get("text"):
-                yield note["pr"], note["text"], note.get("pages") or [page], set(note.get("lint_ok", []))
+                yield note.get("commit") or note["pr"], note["text"], note.get("pages") or [page], set(note.get("lint_ok", []))
     for note in decisions.get("notes", []):
         if note.get("text"):
-            yield note["pr"], note["text"], note.get("pages", []), set(note.get("lint_ok", []))
+            yield note.get("commit") or note["pr"], note["text"], note.get("pages", []), set(note.get("lint_ok", []))
 
 
 def read_stoplist():
