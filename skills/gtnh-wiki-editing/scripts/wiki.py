@@ -121,6 +121,7 @@ def _cookie_jar():
 
 def _cookie_header_to_jar(header):
     """把浏览器里的 Cookie 请求头（name=value; ...）放进当前会话。"""
+    header = re.sub(r"^\s*cookie\s*:\s*", "", header, flags=re.IGNORECASE)  # 允许连请求头名称一起复制
     host = urllib.parse.urlsplit(BASE_URL).hostname or ""
     jar = _cookie_jar()
     for part in header.split(";"):
@@ -1246,13 +1247,30 @@ def _clipboard_cookie():
         return ""
 
 
+def _ask(prompt, hint, reader=None):
+    """向用户提问；没有可输入的终端时（例如由 AI 代理运行）给出下一步做法，而不是抛出 EOFError。"""
+    try:
+        return (reader or input)(prompt)
+    except EOFError:
+        print()
+        raise RuntimeError(hint) from None
+
+
+_NO_TERMINAL_HINT = ("这里无法输入。请让用户在浏览器登录维基并复制 Cookie（步骤见技能的 references/automation.md"
+                     "“复制浏览器登录状态”），然后运行 python wiki.py setup --cookie 从剪贴板读取；"
+                     "或者请用户在自己打开的终端里运行 python wiki.py setup。")
+_NO_CLIPBOARD_HINT = ("剪贴板里没有 Cookie，这里也无法输入。请重新复制浏览器里的 Cookie 后再运行本命令"
+                      "（步骤见技能的 references/automation.md“复制浏览器登录状态”）；仍读不到时，"
+                      "请用户在自己打开的终端里运行 python wiki.py setup --cookie 并粘贴。")
+
+
 def _read_cookie_input():
     text = _clipboard_cookie()
     if text and ("huiji_session=" in text or ("=" in text and ";" in text)):
         print(f"已读取剪贴板中的 Cookie（{len(text)} 字符）。")
         return text
     print("请先在浏览器登录维基，打开 F12 → 网络，复制请求里的 Cookie 请求头。")
-    text = input("Cookie：").strip()
+    text = _ask("Cookie：", _NO_CLIPBOARD_HINT).strip()
     if not text:
         raise RuntimeError("没有输入 Cookie")
     return text
@@ -1292,18 +1310,20 @@ def _cli_setup(args):
     if not args.cookie:
         if AUTHKEY:
             print("检测到 .env 中已有 AUTHKEY。")
-            username = input("账号用户名（直接回车改用浏览器 Cookie）：").strip()
+            username = _ask("账号用户名（直接回车改用浏览器 Cookie）：", _NO_TERMINAL_HINT).strip()
             key = AUTHKEY
         else:
-            key = input("Authkey（大批量编辑才需要，向管理员索要；没有就留空，改用浏览器 Cookie）：").strip()
-            username = input("账号用户名：").strip() if key else ""
+            key = _ask("Authkey（大批量编辑才需要，向管理员索要；没有就留空，改用浏览器 Cookie）：",
+                       _NO_TERMINAL_HINT).strip()
+            username = _ask("账号用户名：", _NO_TERMINAL_HINT).strip() if key else ""
             if key and not username:
                 raise RuntimeError("缺少账号用户名；要改用浏览器 Cookie 请留空 Authkey")
         if key and username:
-            password = getpass.getpass("账号密码：")
+            password = _ask("账号密码：", _NO_TERMINAL_HINT, getpass.getpass)
             if not password:
                 raise RuntimeError("缺少账号密码")
-            bot = input("这是机器人账号吗？[y/N]：").strip().lower() in ("y", "yes", "是")
+            answer = _ask("这是机器人账号吗？[y/N]：", _NO_TERMINAL_HINT)
+            bot = answer.strip().lower() in ("y", "yes", "是")
             updates = {"AUTHKEY": key}
             if bot:
                 updates.update({"BOT_USERNAME": username, "BOT_PASSWORD": password})
