@@ -5,6 +5,8 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 
 # GTNH 中文维基编辑
 
+如果你是在维基上看到本页面，请到 [GitHub 仓库](https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Editing) 安装此技能。
+
 本技能面向两类读者，各文件中都会标明每一节适用于谁：
 
 - **编辑者**：写条目、改页面，可能借助脚本或 AI 代理批量编辑。
