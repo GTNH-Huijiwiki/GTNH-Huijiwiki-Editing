@@ -22,10 +22,10 @@ skills/
 
 ## 作为编辑工作区
 
-本仓库也是推荐的本地编辑工作区：克隆后在根目录运行 `python wiki.py setup`（没有 Authkey 时用
-`python wiki.py setup --cookie` 从剪贴板导入浏览器登录后的 Cookie），按提示完成配置后即可用根目录的
-`python wiki.py` 拉取、预览和保存页面（它转发到技能中的 `scripts/wiki.py`），本地镜像在 `wikitext/`，
-每个任务的日志在 `logs/<日期>-<任务名>/`。
+本仓库也是推荐的本地编辑工作区：克隆后在根目录运行 `python wiki.py setup --cookie`，从剪贴板导入浏览器
+登录后的 Cookie 即可，普通编辑不需要 Authkey；准备大批量编辑或已有 Authkey 时可运行 `python wiki.py setup`
+按提示填写。配置完成后即可用根目录的 `python wiki.py` 拉取、预览和保存页面
+（它转发到技能中的 `scripts/wiki.py`），本地镜像在 `wikitext/`，每个任务的日志在 `logs/<日期>-<任务名>/`。
 用 `python wiki.py pull --en …` 可以把英文维基的页面源码只读拉到平行的 `wikitext-en/`，用于翻译和对照。
 `.env`、`cookies.txt`、`wikitext/`、`wikitext-en/`、`logs/` 都在 `.gitignore` 中，不会被提交。
 脚本测试在 `tests/`，运行 `python -m unittest discover -s tests`。

@@ -8,13 +8,13 @@
 
 ### Authkey 与本地 Cookie
 
-灰机 Wiki 在 CDN 层对外部程序做了人机检测。不带 Authkey 直接请求 `https://gtnh.huijiwiki.com/api.php`，可能收到 403 和一个“Just a moment...”质询页；带上 `X-authkey: <你的 Authkey>`，或者带上在浏览器里登录后得到的会话 Cookie，就能正常调用 MediaWiki API。
+灰机 Wiki 在 CDN 层对外部程序做了人机检测。不带 Authkey 直接请求 `https://gtnh.huijiwiki.com/api.php`，可能收到 403 和一个“Just a moment...”质询页；带上 `X-authkey: <你的 Authkey>`，或者带上在浏览器里登录后得到的会话 Cookie，就能正常调用 MediaWiki API。Authkey 能让脚本更稳定地通过 CDN 检测，但**不是必须的**：普通编辑用浏览器登录后的 Cookie 会话即可，准备进行大批量、大规模编辑或长期自动化时，再向维基管理员索要 Authkey。
 
-- **来源**：Authkey 由灰机 Wiki 为本站签发，向维基管理员索要。
-- **用途**：只解决程序访问 API 的问题，不代表任何编辑权限；编辑权限由登录的账号决定。
+- **来源**：由灰机 Wiki 为本站签发。**普通编辑不必申请**；需要大批量、大规模编辑或接入 GitHub Actions 等自动化时，向维基管理员说明用途再索要。
+- **用途**：除了稳定通过 CDN 人机检测，也让长时间、批量的脚本请求更可靠；只解决程序访问 API 的问题，不代表任何编辑权限，编辑权限由登录的账号决定。
 - **保管**：只在本机 `.env`、`cookies.txt` 或 CI 机密中保存，不要发到群聊、页面或提交记录。怀疑泄露时联系管理员更换。
 - 浏览器里运行的零件脚本和普通网页浏览不需要 Authkey。
-- **本地 Cookie 会话**（截至 2026-12-24 本机实测）：在浏览器登录后，从网络请求的 `Cookie` 请求头复制整串 Cookie（`huiji_session` 是 HttpOnly，`document.cookie` 看不到），写进 `.env` 的 `COOKIE`，或保存为 `COOKIE_FILE`（默认 `cookies.txt`，Netscape 格式）。最省事的是运行 `python wiki.py setup`：有 Authkey 时按提示填写账号即可，没有 Authkey 时用 `python wiki.py setup --cookie` 从剪贴板读取浏览器复制的 Cookie；脚本会自动验证并保存。`wiki.py` 启动时会自动读取它；只要 Cookie 会话有效，不带 Authkey 也能拉取、预览、diff、查询 Lua、清除缓存、推送和上传，不需要账号密码。登录成功后 `wiki.py` 也会自动把当前会话写入 `cookies.txt`。Cookie 会过期，退出登录或过期后需要重新导出或登录；`COOKIE` 优先于 `COOKIE_FILE`。
+- **本地 Cookie 会话**（截至 2026-12-24 本机实测）：普通编辑推荐在浏览器登录后，从网络请求的 `Cookie` 请求头复制整串 Cookie（`huiji_session` 是 HttpOnly，`document.cookie` 看不到），运行 `python wiki.py setup --cookie` 从剪贴板导入；也可以把它写进 `.env` 的 `COOKIE`，或保存为 `COOKIE_FILE`（默认 `cookies.txt`，Netscape 格式）。有 Authkey 时也可以用 `python wiki.py setup` 按提示填写账号。脚本会自动验证并保存。`wiki.py` 启动时会自动读取 Cookie；只要会话有效，不带 Authkey 也能拉取、预览、diff、查询 Lua、清除缓存、推送和上传，不需要账号密码。登录成功后 `wiki.py` 也会自动把当前会话写入 `cookies.txt`。Cookie 会过期，退出登录或过期后需要重新导出或登录；`COOKIE` 优先于 `COOKIE_FILE`。
 - **只带 Authkey 读不了页面。** 截至 2026-12-15，灰机对没有登录会话的 `query`、`expandtemplates`、`jsondata` 等请求返回 `huiji-gate-denied`，未登录访客页面脚本发出的请求也一样（模板调用的 `parse` 放行）。`wiki.py` 读取时会自动取得会话（优先本地 Cookie，其次登录机器人账号、个人账号），所以 `pull`、`diff`、`preview`、`lua`、`purge` 也需要 `.env` 里有 Authkey、账号或本地 Cookie；保存和上传仍按命令指定的账号核对。
 
 ### 账号与权限
@@ -69,7 +69,7 @@ GTNH-Huijiwiki-Editing/
 `.env`、`cookies.txt`、`wikitext/`、`wikitext-en/`、`logs/` 都已写进 `.gitignore`，不会被提交。
 
 1. 安装 Python 3.9 或更高版本（脚本只用标准库）。
-2. 在仓库根目录运行 `python wiki.py setup`，按提示填写 Authkey 和账号（或运行 `python wiki.py setup --cookie`，先在浏览器登录并复制 Cookie 请求头，脚本会读取剪贴板）。脚本会自动创建或更新 `.env`、验证登录并把 Cookie 保存到 `cookies.txt`。
+2. 普通编辑不需要 Authkey：先在浏览器登录维基并复制 Cookie 请求头，再在仓库根目录运行 `python wiki.py setup --cookie`（脚本会读取剪贴板或提示粘贴），自动验证登录并把 Cookie 保存到 `cookies.txt`。准备大批量编辑或已有 Authkey 时，也可以运行 `python wiki.py setup`，按提示填写 Authkey 和账号，自动创建或更新 `.env` 并保存 Cookie。
 3. 之后运行 `python wiki.py whoami`；有机器人账号的再加 `--bot` 确认机器人账号。Cookie 过期后重新运行 `setup` 即可。
 
 根目录的 `wiki.py` 只是转发入口，命令行和 `import wiki` 的用法都与技能中的 `scripts/wiki.py` 相同；修改工具请改后者。不在本仓库里使用时，把 `scripts/wiki.py` 复制到自己的工作目录即可。
