@@ -1,4 +1,5 @@
 .env
+cookies.txt
 wikitext/
 wikitext-en/
 logs/
