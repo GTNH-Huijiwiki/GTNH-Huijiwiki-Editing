@@ -1,6 +1,7 @@
 """GTNH 中文维基编辑者工具（单文件，只依赖 Python 标准库）。
 
 命令行用法：
+    python wiki.py setup [--cookie]
     python wiki.py whoami [--bot]
     python wiki.py pull 标题 [标题 ...]
     python wiki.py pull -f 本地文件 [...]
@@ -36,6 +37,9 @@
     AUTHKEY          灰机 Wiki 的 API Authkey（请求头 X-authkey），向维基管理员索要
     EDITOR_USERNAME / EDITOR_PASSWORD   个人编辑账号
     BOT_USERNAME / BOT_PASSWORD         机器人账号，仅维护者使用
+    COOKIE           浏览器登录后复制的 Cookie 请求头，可代替 Authkey 与账号密码
+    COOKIE_FILE      保存登录 Cookie 的 Netscape 格式文件，默认 ./cookies.txt；
+                     登录成功后自动写入，之后可只靠它拉取、推送和编辑
     WIKI_DIR         本地镜像目录，默认 ./wikitext
     EN_WIKI_DIR      英文维基的本地镜像目录，默认 ./wikitext-en
     EN_BASE_URL      默认 https://wiki.gtnewhorizons.com/w/api.php
@@ -54,6 +58,7 @@ import argparse
 from collections import Counter
 import datetime
 import difflib
+import getpass
 import hashlib
 import html
 import http.cookiejar
@@ -89,6 +94,8 @@ def _load_dotenv():
 _load_dotenv()
 BASE_URL = os.environ.get("BASE_URL") or "https://gtnh.huijiwiki.com/api.php"
 AUTHKEY = os.environ.get("AUTHKEY", "")
+COOKIE = os.environ.get("COOKIE", "").strip()
+COOKIE_FILE = os.environ.get("COOKIE_FILE") or os.path.join(os.getcwd(), "cookies.txt")
 WIKI_DIR = os.environ.get("WIKI_DIR") or os.path.join(os.getcwd(), "wikitext")
 EN_BASE_URL = os.environ.get("EN_BASE_URL") or "https://wiki.gtnewhorizons.com/w/api.php"
 EN_DIR = os.environ.get("EN_WIKI_DIR") or os.path.join(os.getcwd(), "wikitext-en")
@@ -99,26 +106,103 @@ _account = None
 _reauth_lock = threading.Lock()
 _login_lock = threading.RLock()
 _auto_logging_in = False
+_cookie_lock = threading.RLock()
+
+# ── Cookie 会话 ─────────────────────────────────────────────
+
+
+def _cookie_jar():
+    for handler in _opener.handlers:
+        if isinstance(handler, urllib.request.HTTPCookieProcessor):
+            return handler.cookiejar
+    raise RuntimeError("找不到 Cookie 处理器")
+
+
+def _cookie_header_to_jar(header):
+    """把浏览器里的 Cookie 请求头（name=value; ...）放进当前会话。"""
+    host = urllib.parse.urlsplit(BASE_URL).hostname or ""
+    jar = _cookie_jar()
+    for part in header.split(";"):
+        part = part.strip()
+        if not part or "=" not in part:
+            continue
+        name, value = part.split("=", 1)
+        name, value = name.strip(), value.strip()
+        if not name:
+            continue
+        jar.set_cookie(http.cookiejar.Cookie(
+            version=0, name=name, value=value, port=None, port_specified=False,
+            domain=host, domain_specified=bool(host), domain_initial_dot=False,
+            path="/", path_specified=True, secure=BASE_URL.startswith("https"),
+            expires=None, discard=True, comment=None, comment_url=None, rest={}, rfc2109=False))
+
+
+def _load_cookies():
+    """启动时读取本地保存的 Cookie：COOKIE 请求头优先于 COOKIE_FILE 文件。"""
+    if COOKIE_FILE and os.path.isfile(COOKIE_FILE):
+        saved = http.cookiejar.MozillaCookieJar(COOKIE_FILE)
+        try:
+            saved.load(ignore_discard=True)
+        except (OSError, http.cookiejar.LoadError):
+            saved = None
+        if saved:
+            jar = _cookie_jar()
+            for cookie in saved:
+                jar.set_cookie(cookie)
+    if COOKIE:
+        _cookie_header_to_jar(COOKIE)
+
+
+def _has_cookies():
+    return any(True for _ in _cookie_jar())
+
+
+def _save_cookies():
+    """把当前会话的 Cookie 写到本地文件，供下次不带 Authkey 使用。"""
+    if not COOKIE_FILE:
+        return
+    with _cookie_lock:
+        folder = os.path.dirname(os.path.abspath(COOKIE_FILE))
+        os.makedirs(folder, exist_ok=True)
+        temp = COOKIE_FILE + ".tmp"
+        saved = http.cookiejar.MozillaCookieJar(temp)
+        for cookie in _cookie_jar():
+            saved.set_cookie(cookie)
+        saved.save(ignore_discard=True, ignore_expires=True)
+        os.replace(temp, COOKIE_FILE)
+
+
+_load_cookies()
 
 # ── 请求 ────────────────────────────────────────────────────
+
+
+def _require_access():
+    if not AUTHKEY and not _has_cookies():
+        raise RuntimeError("缺少 AUTHKEY 或登录 Cookie：请先在仓库根目录运行 python wiki.py setup "
+                           "（或在 .env 中填写 AUTHKEY，或把浏览器登录后的 Cookie 保存到 COOKIE_FILE）")
 
 
 def _send(params):
     """发一次请求，返回解析后的结果，不检查 API 错误。"""
     req_data = urllib.parse.urlencode(params).encode("utf-8")
-    headers = {"X-authkey": AUTHKEY, "User-Agent": USER_AGENT}
+    headers = {"User-Agent": USER_AGENT}
+    if AUTHKEY:
+        headers["X-authkey"] = AUTHKEY
     req = urllib.request.Request(BASE_URL, data=req_data, headers=headers)
     return json.loads(_opener.open(req, timeout=120).read())
 
 
 def _request(params):
-    if not AUTHKEY:
-        raise RuntimeError("缺少 AUTHKEY：灰机 Wiki 会拦截不带 Authkey 的 API 请求，请在 .env 中填写")
+    _require_access()
     params = dict(params, format="json", formatversion="2")
     # 读请求也用 POST：GET 结果可能被 CDN 缓存，读到旧版本会让冲突检测失效。
     result = _send(params)
-    if result.get("error", {}).get("code") == "huiji-gate-denied" and _auto_login():
-        result = _send(params)
+    if result.get("error", {}).get("code") == "huiji-gate-denied":
+        if _auto_login():
+            result = _send(params)
+        elif not AUTHKEY and not _auto_logging_in:
+            raise RuntimeError("本地 Cookie 的登录会话已失效，请重新登录并更新 Cookie 文件")
     if "error" in result:
         error = result["error"]
         raise RuntimeError(f"API 错误 {error.get('code')}：{error.get('info')}")
@@ -177,14 +261,57 @@ def whoami():
     return info
 
 
+def _cookie_userinfo():
+    """用当前 Cookie 会话查登录用户；没有有效会话时返回 None。"""
+    if not _has_cookies():
+        return None
+    params = {"action": "query", "meta": "userinfo", "uiprop": "groups|rights",
+              "format": "json", "formatversion": "2"}
+    try:
+        result = _send(params)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(result, dict) or "error" in result:
+        return None
+    info = result.get("query", {}).get("userinfo", {})
+    if not info.get("name") or info.get("anon") or info.get("missing"):
+        return None
+    return info
+
+
+def _cookie_matches(info, bot, username):
+    """Cookie 会话的账号是否符合本次登录要求。"""
+    name = info.get("name")
+    if bot:
+        if name == os.environ.get("EDITOR_USERNAME"):
+            return False
+        if username:
+            return name == username
+        return "bot" in info.get("groups", [])
+    return not username or name == username
+
+
 def login(bot=False):
-    """登录个人账号；bot=True 时登录机器人账号并核对账号名。"""
+    """登录个人账号；bot=True 时登录机器人账号并核对账号名。
+
+    本地 Cookie 已有登录会话时直接复用（不需要 AUTHKEY 或密码）；否则用账号密码登录，
+    登录成功后把 Cookie 写到 COOKIE_FILE。
+    """
     global _account
     prefix = "BOT" if bot else "EDITOR"
     username = os.environ.get(prefix + "_USERNAME", "")
     password = os.environ.get(prefix + "_PASSWORD", "")
+    info = _cookie_userinfo()
+    if info and _cookie_matches(info, bot, username):
+        _account = {"name": info["name"], "bot": bot, "reauth_generation": 0, "cookie": True}
+        return info["name"]
+    if info and not (username and password):
+        raise RuntimeError(f"本地 Cookie 登录的是 {info['name']}，与请求的"
+                           f"{'机器人' if bot else '个人'}账号不符；请更换 Cookie 或填写 {prefix}_USERNAME 与 {prefix}_PASSWORD")
     if not (username and password):
-        raise RuntimeError(f"缺少 {prefix}_USERNAME 或 {prefix}_PASSWORD")
+        if info is None and _has_cookies() and not AUTHKEY:
+            raise RuntimeError("本地 Cookie 的登录会话已失效，请重新登录并更新 Cookie 文件")
+        raise RuntimeError(f"缺少 {prefix}_USERNAME 或 {prefix}_PASSWORD，也没有可用的本地 Cookie 会话")
     result = api_post(action="login", lgname=username, lgpassword=password,
                       lgtoken=_token("login"))["login"]
     if result.get("result") != "Success":
@@ -195,21 +322,27 @@ def login(bot=False):
         if name != username or name == os.environ.get("EDITOR_USERNAME"):
             raise RuntimeError(f"机器人账号核对失败：API 返回 {name}")
     _account = {"name": name, "bot": bot, "reauth_generation": 0}
+    _save_cookies()
     return name
 
 
 def _auto_login():
     """灰机拒绝只带 Authkey 的请求（huiji-gate-denied），读取也要有会话。
 
-    优先登录机器人账号，没有则用个人账号；.env 里都没填时不登录。返回现在是否已有会话。
-    这样得到的会话只用于读取和清缓存，保存与上传仍须显式调用 login()。
+    优先使用本地 Cookie 会话，其次登录机器人账号，没有则用个人账号；.env 里都没填时不登录。
+    返回现在是否已有会话。这样得到的会话只用于读取和清缓存，保存与上传仍须显式调用 login()。
     """
-    global _auto_logging_in
+    global _account, _auto_logging_in
     with _login_lock:
         if _account:
             return True
         if _auto_logging_in:  # login() 自己发出的请求
             return False
+        info = _cookie_userinfo()
+        if info:
+            _account = {"name": info["name"], "bot": "bot" in info.get("groups", []),
+                        "reauth_generation": 0, "auto": True, "cookie": True}
+            return True
         for prefix in ("BOT", "EDITOR"):
             if os.environ.get(prefix + "_USERNAME") and os.environ.get(prefix + "_PASSWORD"):
                 _auto_logging_in = True
@@ -227,7 +360,10 @@ def _reauthenticate(operation):
     if urllib.parse.urlsplit(BASE_URL).scheme != "https":
         raise RuntimeError("再认证需要 HTTPS")
     name = _account["name"]
-    password = os.environ["BOT_PASSWORD" if _account["bot"] else "EDITOR_PASSWORD"]
+    password_env = "BOT_PASSWORD" if _account["bot"] else "EDITOR_PASSWORD"
+    if not os.environ.get(password_env):
+        raise RuntimeError(f"重新验证身份需要 {password_env}，Cookie 会话无法单独完成")
+    password = os.environ[password_env]
     query = api_get(action="query", assertuser=name, meta="tokens|authmanagerinfo", type="login",
                     amirequestsfor="login", amireauthenticate=operation)["query"]
     # AuthManager 用隐藏字段传递本次验证的令牌（如 elevatedSecurityToken）。
@@ -618,11 +754,12 @@ def _multipart(fields, filename, data):
 
 
 def _upload_request(fields, filename, data):
-    if not AUTHKEY:
-        raise RuntimeError("缺少 AUTHKEY：灰机 Wiki 会拦截不带 Authkey 的 API 请求，请在 .env 中填写")
+    _require_access()
     fields = dict(fields, action="upload", format="json", formatversion="2")
     body, content_type = _multipart(fields, filename, data)
-    headers = {"X-authkey": AUTHKEY, "User-Agent": USER_AGENT, "Content-Type": content_type}
+    headers = {"User-Agent": USER_AGENT, "Content-Type": content_type}
+    if AUTHKEY:
+        headers["X-authkey"] = AUTHKEY
     request = urllib.request.Request(BASE_URL, data=body, headers=headers)
     result = json.loads(_opener.open(request, timeout=600).read())
     if "error" in result:
@@ -1055,6 +1192,144 @@ def check(path_or_text, title=None, en=None):
     return report
 
 
+# ── 首次设置 ────────────────────────────────────────────────
+
+
+def _env_path():
+    return os.path.join(os.getcwd(), ".env")
+
+
+def _update_env_file(updates):
+    """更新当前目录 .env 中的键，保留其他行；文件不存在时以 .env.example 为模板。"""
+    path = _env_path()
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    else:
+        example = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env.example")
+        lines = []
+        if os.path.isfile(example):
+            with open(example, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+    remaining = dict(updates)
+    out = []
+    for line in lines:
+        key = None
+        if "=" in line and not line.lstrip().startswith("#"):
+            key = line.split("=", 1)[0].strip()
+        if key in remaining:
+            out.append(f"{key}={remaining.pop(key)}")
+        else:
+            out.append(line)
+    for key, value in remaining.items():
+        out.append(f"{key}={value}")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(out) + "\n")
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
+
+
+def _clipboard_cookie():
+    """读取系统剪贴板；不可用时返回空字符串。"""
+    try:
+        import tkinter
+        root = tkinter.Tk()
+        root.withdraw()
+        try:
+            return root.clipboard_get().strip()
+        finally:
+            root.destroy()
+    except Exception:
+        return ""
+
+
+def _read_cookie_input():
+    text = _clipboard_cookie()
+    if text and ("huiji_session=" in text or ("=" in text and ";" in text)):
+        print(f"已读取剪贴板中的 Cookie（{len(text)} 字符）。")
+        return text
+    print("请先在浏览器登录维基，打开 F12 → 网络，复制请求里的 Cookie 请求头。")
+    text = input("Cookie：").strip()
+    if not text:
+        raise RuntimeError("没有输入 Cookie")
+    return text
+
+
+def _clear_env_cookie():
+    """清掉 .env 中可能覆盖 cookies.txt 的 COOKIE，让本地 Cookie 文件生效。"""
+    global COOKIE
+    if COOKIE or os.environ.get("COOKIE"):
+        _update_env_file({"COOKIE": ""})
+        os.environ["COOKIE"] = ""
+        COOKIE = ""
+
+
+def _setup_report(info):
+    print(f"登录成功：{info.get('name', '?')}")
+    print(f"用户组：{'、'.join(info.get('groups', [])) or '未返回'}")
+    print(f"Cookie 已保存到：{COOKIE_FILE}")
+    print("以后不带 AUTHKEY 或密码也能运行 pull、preview、push、lua；Cookie 过期后重新运行 setup。")
+
+
+def _cli_setup(args):
+    global AUTHKEY, _account
+    info = _cookie_userinfo()
+    if info and not args.cookie:
+        _setup_report(info)
+        return
+    editor_ready = os.environ.get("EDITOR_USERNAME") and os.environ.get("EDITOR_PASSWORD")
+    bot_ready = os.environ.get("BOT_USERNAME") and os.environ.get("BOT_PASSWORD")
+    if not args.cookie and AUTHKEY and (editor_ready or bot_ready):
+        _clear_env_cookie()
+        _account = None
+        _cookie_jar().clear()
+        login(bot=bool(bot_ready))
+        _setup_report(whoami())
+        return
+    if not args.cookie:
+        if AUTHKEY:
+            print("检测到 .env 中已有 AUTHKEY。")
+            username = input("账号用户名（直接回车改用浏览器 Cookie）：").strip()
+            key = AUTHKEY
+        else:
+            key = input("Authkey（没有就留空，改用浏览器 Cookie）：").strip()
+            username = input("账号用户名：").strip() if key else ""
+            if key and not username:
+                raise RuntimeError("缺少账号用户名；要改用浏览器 Cookie 请留空 Authkey")
+        if key and username:
+            password = getpass.getpass("账号密码：")
+            if not password:
+                raise RuntimeError("缺少账号密码")
+            bot = input("这是机器人账号吗？[y/N]：").strip().lower() in ("y", "yes", "是")
+            updates = {"AUTHKEY": key}
+            if bot:
+                updates.update({"BOT_USERNAME": username, "BOT_PASSWORD": password})
+            else:
+                updates.update({"EDITOR_USERNAME": username, "EDITOR_PASSWORD": password})
+            _update_env_file(updates)
+            os.environ.update(updates)
+            AUTHKEY = key
+            _clear_env_cookie()
+            _account = None
+            _cookie_jar().clear()
+            login(bot=bot)
+            _setup_report(whoami())
+            return
+    header = _read_cookie_input()
+    _clear_env_cookie()
+    _account = None
+    _cookie_jar().clear()
+    _cookie_header_to_jar(header)
+    info = _cookie_userinfo()
+    if not info:
+        _cookie_jar().clear()
+        raise RuntimeError("Cookie 无效或登录已过期，请重新登录维基后再复制")
+    _save_cookies()
+    _setup_report(info)
+
+
 # ── 命令行 ───────────────────────────────────────────────────
 
 
@@ -1120,6 +1395,8 @@ def _cli_diff(args):
 def _cli():
     parser = argparse.ArgumentParser(prog="wiki.py", description="GTNH 中文维基编辑者工具")
     sub = parser.add_subparsers(dest="command", required=True)
+    p = sub.add_parser("setup", help="引导填写 .env 或导入浏览器 Cookie，并验证登录")
+    p.add_argument("--cookie", action="store_true", help="跳过 Authkey，直接从剪贴板或输入导入浏览器 Cookie")
     p = sub.add_parser("whoami", help="登录并显示账号")
     p.add_argument("--bot", action="store_true")
     p = sub.add_parser("pull", help="拉取页面到本地")
@@ -1169,7 +1446,9 @@ def _cli():
     p.add_argument("--ignore-warnings", action="store_true", help="忽略站点给出的上传警告")
     args = parser.parse_args()
 
-    if args.command == "whoami":
+    if args.command == "setup":
+        _cli_setup(args)
+    elif args.command == "whoami":
         login(bot=args.bot)
         info = whoami()
         print(f"账号：{info['name']}\n用户组：{'、'.join(info.get('groups', []))}")
