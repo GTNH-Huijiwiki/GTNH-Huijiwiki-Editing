@@ -216,6 +216,19 @@ class PagesColumnTest(unittest.TestCase):
         self.assertEqual(notes.rows_of(doc)[1], row)
 
 
+class ShowTest(unittest.TestCase):
+    def test_empty_merge_target_stored_as_null(self):
+        pages = FakePages()
+        doc = json.loads(pages.note_text)
+        doc["data"][0][-1] = None
+        pages.note_text = json.dumps(doc, ensure_ascii=False)
+        pages.rows = lambda title, ident: notes.unpack(json.loads(pages.note_text))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            notes.show(["A#1234"], pages)
+        self.assertIn("原说明。", out.getvalue())
+
+
 class WriteTest(unittest.TestCase):
     def test_page_changed_since_reading_is_not_overwritten(self):
         saved = []
