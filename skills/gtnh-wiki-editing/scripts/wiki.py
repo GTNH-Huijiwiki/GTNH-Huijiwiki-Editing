@@ -34,7 +34,8 @@
 
 配置从同目录或当前目录的 .env 读取（见 .env.example），环境变量优先：
     BASE_URL         默认 https://gtnh.huijiwiki.com/api.php
-    AUTHKEY          灰机 Wiki 的 API Authkey（请求头 X-authkey），向维基管理员索要
+    AUTHKEY          灰机 Wiki 的 API Authkey（请求头 X-authkey）；普通编辑不必申请，
+                     大批量/自动化编辑时向维基管理员索要，也可用本地 Cookie 代替
     EDITOR_USERNAME / EDITOR_PASSWORD   个人编辑账号
     BOT_USERNAME / BOT_PASSWORD         机器人账号，仅维护者使用
     COOKIE           浏览器登录后复制的 Cookie 请求头，可代替 Authkey 与账号密码
@@ -1294,7 +1295,7 @@ def _cli_setup(args):
             username = input("账号用户名（直接回车改用浏览器 Cookie）：").strip()
             key = AUTHKEY
         else:
-            key = input("Authkey（没有就留空，改用浏览器 Cookie）：").strip()
+            key = input("Authkey（大批量编辑才需要，向管理员索要；没有就留空，改用浏览器 Cookie）：").strip()
             username = input("账号用户名：").strip() if key else ""
             if key and not username:
                 raise RuntimeError("缺少账号用户名；要改用浏览器 Cookie 请留空 Authkey")
