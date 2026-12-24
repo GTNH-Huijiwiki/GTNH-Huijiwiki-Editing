@@ -18,12 +18,15 @@
     {"pr": "GT5-Unofficial#1235", "pages": ["页面名"]},
     {"pr": "GT5-Unofficial#1236", "text": "改写后的说明", "update": true, "remove_pages": ["页面名"]},
     {"pr": "GT5-Unofficial#1237", "merge_into": "GT5-Unofficial#1234"},
+    {"pr": "Applied-Energistics-2-NH#15", "port_of": "Applied-Energistics-2-Unofficial#1728", "text": "", "update": true},
     {"commit": "GT5-Unofficial@0123abcdef", "version": "1.0.7.0", "approx": true, "text": "说明", "pages": ["页面名"]}
   ]}
 
 规则：
   还没有注释的 PR 或提交新增一行，必须有 text（并入别的来源时用 merge_into，可不写 text）。
   回移的说明写在原 PR 上。pr 和 merge_into 都填写原 PR 编号。
+  移植（同一改动在另一个仓库重做）写 port_of 指向原改动：状态记为 port，并入目标记原改动，涉及页面清空。
+  说明默认不写，版本页沿用原说明；只有移植后表现不同时写 text，已有的说明用 "text": "" 加 update 清掉。
   提交按页面找行：pages 与哪一行有交集就改哪一行；都没有交集时，说明与某行相同则并入该行，
   否则新增一行。提交只有一行时可以不写 pages。
   提交第一次写入时还要写 version（最早包含它的整合包版本）；版本由日期推出时写 "approx": true。
@@ -63,8 +66,8 @@ DESCRIPTION = "PR 注释，由人和子代理填写"
 DIRECT_NOTE_DESCRIPTION = "没有对应 PR 的提交的注释，由人和子代理填写"
 DIRECT_DESCRIPTION = "没有对应 PR 的提交索引，只由脚本写入"
 IMPORTANCE = ("routine", "notable", "headline")
-KEYS = {"pr", "text", "pages", "remove_pages", "importance", "labels", "merge_into", "update", "lint_ok"}
-COMMIT_KEYS = (KEYS - {"pr"}) | {"commit", "version", "approx", "author"}
+KEYS = {"pr", "text", "pages", "remove_pages", "importance", "labels", "merge_into", "port_of", "update", "lint_ok"}
+COMMIT_KEYS = (KEYS - {"pr", "port_of"}) | {"commit", "version", "approx", "author"}
 PR_NAME = re.compile(r"^([^#@\s/]+)#(\d+)$")
 COMMIT_NAME = re.compile(r"^([^#@\s/]+)@([0-9a-f]{7,40})$")
 FULL_COMMIT_NAME = re.compile(r"^([^#@\s/]+)@([0-9a-f]{10})$")
@@ -135,11 +138,17 @@ def validate(note):
     target = note.get("merge_into")
     if target and not (PR_NAME.match(target) or FULL_COMMIT_NAME.match(target)):
         errors.append("merge_into 要写成 仓库名#编号 或 仓库名@10 位哈希")
+    port = note.get("port_of")
+    if "port_of" in note:
+        if not (PR_NAME.match(str(port)) or FULL_COMMIT_NAME.match(str(port))):
+            errors.append("port_of 要写成 仓库名#编号 或 仓库名@10 位哈希")
+        if target or note.get("pages"):
+            errors.append("移植行不填 merge_into 与 pages，涉及页面写在原改动上")
     if "approx" in note and not isinstance(note["approx"], bool):
         errors.append("approx 只能是 true 或 false")
     text = note.get("text")
     if text is not None:
-        if not str(text).strip():
+        if not str(text).strip() and not port:
             errors.append("text 不能是空字符串；不改说明就不写这个键")
         errors += [m for level, m in history_lint.lint_note(str(text), "", set(), NO_PAGES) if level == "错误"]
         if len(str(text)) > CELL_LIMIT:
@@ -154,6 +163,10 @@ def merge(row, note, ident=None):
         ident = split_pr(name)[1]
     add = [p.strip() for p in note.get("pages", [])]
     remove = {p.strip() for p in note.get("remove_pages", [])}
+    port = note.get("port_of")
+    if row is None and port:
+        return ([ident, "port", note.get("labels", ""), note.get("importance", "routine"), "",
+                 str(note.get("text", "")).strip(), port], "新增", [])
     if row is None:
         if not note.get("text") and not note.get("merge_into"):
             raise ValueError("%s 还没有注释，需要写 text" % name)
@@ -162,6 +175,14 @@ def merge(row, note, ident=None):
                  str(note.get("text", "")).strip(), note.get("merge_into", "")], "新增", [])
     new = (list(row) + [""] * len(FIELDS))[:len(FIELDS)]
     hints = []
+    if port:
+        if (new[INDEX["status"]], new[INDEX["merge_into"]]) != ("port", port):
+            if not note.get("update"):
+                raise ValueError('%s 已有注释，改记为移植要写 "update": true' % name)
+            new[INDEX["status"]], new[INDEX["merge_into"]] = "port", port
+        new[INDEX["pages"]] = ""
+    elif new[INDEX["status"]] == "port" and (add or "merge_into" in note):
+        raise ValueError("%s 是移植行，不填 pages 与 merge_into" % name)
     pages = [p.strip() for p in str(new[INDEX["pages"]] or "").split(",") if p.strip()]
     result = [p for p in dict.fromkeys(pages + add) if p not in remove]
     if result != pages:
@@ -413,8 +434,9 @@ def show(names, pages):
             found = pages.rows(notes_title(repo, number), number)
         for row in found:
             record = dict(zip([f[0] for f in FIELDS], row))
+            link = ("移植自 " if record.get("status") == "port" else "并入 ") + record.get("merge_into", "")
             print("\t现有注释：%s｜%s｜%s" % (record.get("importance", ""), record.get("pages", ""),
-                                        record.get("text", "") or "并入 " + record.get("merge_into", "")))
+                                        record.get("text", "") or link))
         if not found:
             print("\t还没有注释")
 
@@ -457,7 +479,7 @@ def build(notes, pages):
             continue
         seen.add(name)
         try:
-            target = note.get("merge_into")
+            target = note.get("merge_into") or note.get("port_of")
             if target and PR_NAME.fullmatch(target):
                 target_repo, target_number = split_pr(target)
                 target_pr = pages.pr_row(target_repo, target_number)
@@ -506,6 +528,17 @@ def build(notes, pages):
             table["rows"] = [r for r in table["rows"] if r is not old] + [row]
             table["dirty"] = True
         report.append((name, version, action, old, row, hints))
+    # 移植行不写说明时靠原改动的说明显示，原改动必须已有注释（可以写在同一个决定文件里）
+    for name, _version, _action, _old, row, _hints in report:
+        if row[INDEX["status"]] != "port" or row[INDEX["text"]]:
+            continue
+        match = PR_NAME.match(row[INDEX["merge_into"]])
+        if not match:
+            continue
+        repo, number = match.group(1), int(match.group(2))
+        source = next((r for r in load(notes_title(repo, number))["rows"] if r[0] == number), None)
+        if not source or source[INDEX["status"]] != "done" or not source[INDEX["text"]]:
+            errors.append("%s\t原改动 %s 还没有说明，先给它写注释" % (name, row[INDEX["merge_into"]]))
     changed = {}
     for title, state in docs.items():
         if not state["dirty"]:
@@ -521,11 +554,11 @@ def print_report(report):
     for name, version, action, old, row, hints in report:
         print("%s\t版本 %s\t%s" % (name, version, action))
         if action == "新增":
-            print("\t%s｜%s｜%s" % (row[INDEX["importance"]], row[INDEX["pages"]],
-                                  row[INDEX["text"]] or "并入 " + row[INDEX["merge_into"]]))
+            link = ("移植自 " if row[INDEX["status"]] == "port" else "并入 ") + row[INDEX["merge_into"]]
+            print("\t%s｜%s｜%s" % (row[INDEX["importance"]], row[INDEX["pages"]], row[INDEX["text"]] or link))
         elif action == "修改":
             before = (list(old) + [""] * len(FIELDS))[:len(FIELDS)]
-            for key in ("importance", "labels", "pages", "text", "merge_into"):
+            for key in ("status", "importance", "labels", "pages", "text", "merge_into"):
                 if before[INDEX[key]] != row[INDEX[key]]:
                     print("\t%s：%s → %s" % (key, before[INDEX[key]] or "（空）", row[INDEX[key]] or "（空）"))
         for hint in hints:

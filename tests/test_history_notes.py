@@ -117,6 +117,35 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(report[0][1], "2.8.1")
 
 
+class PortTest(unittest.TestCase):
+    PORT = {"pr": "A#1235", "port_of": "A#1234"}
+
+    def test_new_port_row_has_no_text_or_pages(self):
+        errors, changed, _ = notes.build([dict(self.PORT)], FakePages())
+        self.assertEqual(errors, [])
+        data = changed[notes.notes_title("A", 1235)][1]["data"]
+        self.assertEqual(data[-1], [1235, "port", "", "routine", "", "", "A#1234"])
+
+    def test_existing_note_needs_update_then_drops_pages_and_text(self):
+        note = {"pr": "A#1235", "port_of": "A#1", "text": ""}
+        with self.assertRaises(ValueError):
+            notes.merge([1235] + OLD[1:], note)
+        row, _, _ = notes.merge([1235] + OLD[1:], dict(note, update=True))
+        self.assertEqual(row, [1235, "port", "", "routine", "", "", "A#1"])
+
+    def test_port_without_original_note_is_rejected(self):
+        errors, _, _ = notes.build([{"pr": "A#1234", "port_of": "A#1235", "text": "", "update": True}], FakePages())
+        self.assertEqual(len(errors), 1)
+
+    def test_bad_port_input(self):
+        for extra in ({"port_of": "1234"}, {"pages": ["钢"]}, {"merge_into": "A#1234"}):
+            self.assertTrue(notes.validate(dict(self.PORT, **extra)), extra)
+
+    def test_port_row_rejects_pages(self):
+        with self.assertRaises(ValueError):
+            notes.merge([1235, "port", "", "routine", "", "", "A#1234"], {"pr": "A#1235", "pages": ["钢"]})
+
+
 class CommitPages(FakePages):
     """提交索引与提交注释都还是空的。"""
 
