@@ -434,7 +434,7 @@ def show(names, pages):
             found = pages.rows(notes_title(repo, number), number)
         for row in found:
             record = dict(zip([f[0] for f in FIELDS], row))
-            link = ("移植自 " if record.get("status") == "port" else "并入 ") + record.get("merge_into", "")
+            link = ("移植自 " if record.get("status") == "port" else "并入 ") + (record.get("merge_into") or "")
             print("\t现有注释：%s｜%s｜%s" % (record.get("importance", ""), record.get("pages", ""),
                                         record.get("text", "") or link))
         if not found:
