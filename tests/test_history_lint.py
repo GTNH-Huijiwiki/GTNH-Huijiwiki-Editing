@@ -45,6 +45,17 @@ class LintTest(unittest.TestCase):
         found = messages("基础电弧炉的耗电降低。")
         self.assertTrue(any("“电弧炉”系列的一档" in m for m in found))
 
+    def test_ai_phrases_and_accounting_word_are_reported(self):
+        found = messages("这不代表配方算进了总账。")
+        self.assertTrue(any("“不代表”" in m for m in found))
+        self.assertTrue(any("含“账”" in m for m in found))
+
+    def test_account_words_are_allowed(self):
+        self.assertFalse(any("含“账”" in m for m in messages("绑定账号和账户。")))
+
+    def test_corner_quotes_are_an_error(self):
+        self.assertIn("错误", levels("界面显示「已存能量」。"))
+
     def test_stoplist_word_is_ignored(self):
         self.assertEqual(messages("配方不变。"), [])
 

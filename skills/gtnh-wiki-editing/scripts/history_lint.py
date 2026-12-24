@@ -11,11 +11,11 @@ https://gtnh.huijiwiki.com/wiki/Project:历史重构 的“注释写作规范”
   加 --icons 另外渲染每个 {{Item}}，找出显示不出图标的（会逐批请求维基，较慢）。
 
 检查项：
-  错误  含 Markdown、版本号或破折号；单元格超过 400 字符或含换行；{{Item}} 显示不出图标（仅 --icons）
+  错误  含 Markdown、版本号、破折号或直角引号；单元格超过 400 字符或含换行；{{Item}} 显示不出图标（仅 --icons）
         线上回移注释行带有说明字段或状态不是 skip；移植行（状态 port）缺 merge_into 或填了涉及页面
   警告  涉及页面里的名称现在没有对应页面（可能是红链物品，也可能写错）；说明里出现了本站页面名或系列名，
         却没有用 {{Item}} 或 [[链接]] 包住；同一词重复套 Item；说明里套了 {{Item}} 却没有列入涉及页面；
-        说明里是系列的某一档却没有写总称；出现禁用的口语词
+        说明里是系列的某一档却没有写总称；出现禁用的口语词、AI 腔与防御性写法
 清单来源：主命名空间全部页面名与重定向、Data:单方块机器.tabx 的系列与档位名。
 警告要逐条处理：确实该链的补上；确实不该链的，把词写进决定文件里那条注释的 lint_ok 列表，
 泛称写进 history_lint_stoplist.txt。
@@ -32,6 +32,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 STOPLIST = os.path.join(HERE, "history_lint_stoplist.txt")
 CACHE = os.path.join(os.getcwd(), "logs", "history-lint", "dict.json")
 BANNED = ["怎么", "什么", "怎样", "一下", "其实", "喂饱", "塞进", "打进", "搞定", "咱", "挺好", "很多人"]
+# AI 腔与防御性写法，见 references/style.md 的“语体”
+BANNED_AI = ["口径", "兜底", "闭环", "收口", "收束", "落盘", "稳稳接住", "不能仅凭", "不代表", "不能说明",
+             "不意味着"]
+ACCOUNTING = re.compile(r"账(?![号户])")
 VERSION_NUMBER = re.compile(r"(?<![\w.#])\d+\.\d+(?:\.\d+)+(?![\w.])")
 MARKDOWN = re.compile(r"\*\*|`|^#{1,6}\s|^\s*[-*]\s", re.M)
 MASK = re.compile(r"\{\{.*?\}\}|\[\[.*?\]\]|<code>.*?</code>|<ref.*?</ref>|<[^>]+>", re.S)
@@ -127,9 +131,16 @@ def lint_note(text, pages, lint_ok, dic):
         out.append(("错误", "说明里出现版本号；版本归属由 PR 表给出，注释里不写"))
     if "——" in text or "—" in text:
         out.append(("错误", "含破折号，改用逗号、冒号或拆句"))
+    if any(mark in text for mark in "「」『』"):
+        out.append(("错误", "含直角引号，改用“”"))
     for word in BANNED:
         if word in text:
             out.append(("警告", "含口语词“%s”，改成书面表达" % word))
+    for word in BANNED_AI:
+        if word in text:
+            out.append(("警告", "含 AI 腔或防御性写法“%s”，直接陈述事实和条件" % word))
+    if ACCOUNTING.search(text):
+        out.append(("警告", "含“账”，改成直接的说法（账号、账户除外）"))
     counts = {}
     for name in items:
         counts[name] = counts.get(name, 0) + 1
