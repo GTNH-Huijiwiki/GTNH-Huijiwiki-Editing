@@ -14,8 +14,20 @@
 - **用途**：除了稳定通过 CDN 人机检测，也让长时间、批量的脚本请求更可靠；只解决程序访问 API 的问题，不代表任何编辑权限，编辑权限由登录的账号决定。
 - **保管**：只在本机 `.env`、`cookies.txt` 或 CI 机密中保存，不要发到群聊、页面或提交记录。怀疑泄露时联系管理员更换。
 - 浏览器里运行的零件脚本和普通网页浏览不需要 Authkey。
-- **本地 Cookie 会话**（截至 2026-12-24 本机实测）：普通编辑推荐在浏览器登录后，从网络请求的 `Cookie` 请求头复制整串 Cookie（`huiji_session` 是 HttpOnly，`document.cookie` 看不到），运行 `python wiki.py setup --cookie` 从剪贴板导入；也可以把它写进 `.env` 的 `COOKIE`，或保存为 `COOKIE_FILE`（默认 `cookies.txt`，Netscape 格式）。有 Authkey 时也可以用 `python wiki.py setup` 按提示填写账号。脚本会自动验证并保存。`wiki.py` 启动时会自动读取 Cookie；只要会话有效，不带 Authkey 也能拉取、预览、diff、查询 Lua、清除缓存、推送和上传，不需要账号密码。登录成功后 `wiki.py` 也会自动把当前会话写入 `cookies.txt`。Cookie 会过期，退出登录或过期后需要重新导出或登录；`COOKIE` 优先于 `COOKIE_FILE`。
+- **本地 Cookie 会话**（截至 2026-12-24 本机实测）：普通编辑推荐在浏览器登录后，从网络请求的 `Cookie` 请求头复制整串 Cookie（`huiji_session` 是 HttpOnly，`document.cookie` 看不到），运行 `python wiki.py setup --cookie` 从剪贴板导入（分步做法见[复制浏览器登录状态](#复制浏览器登录状态)）；也可以把它写进 `.env` 的 `COOKIE`，或保存为 `COOKIE_FILE`（默认 `cookies.txt`，Netscape 格式）。有 Authkey 时也可以用 `python wiki.py setup` 按提示填写账号。脚本会自动验证并保存。`wiki.py` 启动时会自动读取 Cookie；只要会话有效，不带 Authkey 也能拉取、预览、diff、查询 Lua、清除缓存、推送和上传，不需要账号密码。登录成功后 `wiki.py` 也会自动把当前会话写入 `cookies.txt`。Cookie 会过期，退出登录或过期后需要重新导出或登录；`COOKIE` 优先于 `COOKIE_FILE`。
 - **只带 Authkey 读不了页面。** 截至 2026-12-15，灰机对没有登录会话的 `query`、`expandtemplates`、`jsondata` 等请求返回 `huiji-gate-denied`，未登录访客页面脚本发出的请求也一样（模板调用的 `parse` 放行）。`wiki.py` 读取时会自动取得会话（优先本地 Cookie，其次登录机器人账号、个人账号），所以 `pull`、`diff`、`preview`、`lua`、`purge` 也需要 `.env` 里有 Authkey、账号或本地 Cookie；保存和上传仍按命令指定的账号核对。
+
+### 复制浏览器登录状态
+
+适用：第一次配置，或 Cookie 过期之后。以下以 Chrome、Edge 为例。
+
+1. 在浏览器登录 [GTNH 中文维基](https://gtnh.huijiwiki.com/)（需要先有灰机 Wiki 账号）。
+2. 停在任意一个维基页面，按 `F12`，切到“网络”（Network）标签。
+3. 按 `F5` 刷新，点请求列表最上面的一条（页面本身）。
+4. 在右侧“标头”（Headers）的“请求标头”（Request Headers）里找到 `cookie`，复制它后面的整串内容。
+5. 在仓库根目录运行 `python wiki.py setup --cookie`，脚本从剪贴板读取。运行前不要复制别的内容。
+
+Cookie 代表登录状态，等同于密码：不要贴进聊天、页面或提交记录。由 AI 代理协助时，复制好后回复一声即可，命令由代理运行。读不到剪贴板时（例如没有图形界面），请在自己的终端里运行同一条命令，按提示粘贴。
 
 ### 账号与权限
 
@@ -68,8 +80,8 @@ GTNH-Huijiwiki-Editing/
 
 `.env`、`cookies.txt`、`wikitext/`、`wikitext-en/`、`logs/` 都已写进 `.gitignore`，不会被提交。
 
-1. 安装 Python 3.9 或更高版本（脚本只用标准库）。
-2. 普通编辑不需要 Authkey：先在浏览器登录维基并复制 Cookie 请求头，再在仓库根目录运行 `python wiki.py setup --cookie`（脚本会读取剪贴板或提示粘贴），自动验证登录并把 Cookie 保存到 `cookies.txt`。准备大批量编辑或已有 Authkey 时，也可以运行 `python wiki.py setup`，按提示填写 Authkey 和账号，自动创建或更新 `.env` 并保存 Cookie。
+1. 安装 Git 和 Python 3.9 或更高版本（脚本只用标准库），克隆仓库。之后每个任务开始时运行 `git pull --ff-only` 取得最新的技能和工具。
+2. 普通编辑不需要 Authkey：按[复制浏览器登录状态](#复制浏览器登录状态) 复制后，在仓库根目录运行 `python wiki.py setup --cookie`（脚本会读取剪贴板或提示粘贴），自动验证登录并把 Cookie 保存到 `cookies.txt`。准备大批量编辑或已有 Authkey 时，也可以运行 `python wiki.py setup`，按提示填写 Authkey 和账号，自动创建或更新 `.env` 并保存 Cookie。
 3. 之后运行 `python wiki.py whoami`；有机器人账号的再加 `--bot` 确认机器人账号。Cookie 过期后重新运行 `setup` 即可。
 
 根目录的 `wiki.py` 只是转发入口，命令行和 `import wiki` 的用法都与技能中的 `scripts/wiki.py` 相同；修改工具请改后者。不在本仓库里使用时，把 `scripts/wiki.py` 复制到自己的工作目录即可。
@@ -184,6 +196,8 @@ GTNH-Huijiwiki-Editing/
 4. **保存**：`python wiki.py push -f … -s "简短的中文摘要"`。摘要写做了什么，例如“补充氧气罐续航表”。
 5. **清缓存**：`python wiki.py purge 页面名 --links`。改了模板或模块时，还要清除用到它的测试页面。
 6. **核对**：在浏览器里打开页面检查实际效果；改了样式或脚本时在网址后加 `?debug=1` 打开（见下文[缓存](#缓存)）。改动响应式布局时，宽屏和窄屏都要看。看截图时先整张查找异常（单元格尾部空白、空段落、错位、溢出），再量当前要修的指标；表格要逐个单元格看到底部，同一模板的其他引用页也要抽查。没有在线上核对过，就不要说问题已经修好；确实没法核对时，要说明原因。
+
+**首次推送确认**（AI 代理适用）：工作区的 `logs/` 里还没有记录过推送 revid 的 `记录.md` 时，视为新配置的工作区。在它的第一个任务里，保存任何沙盒以外的页面之前，先把 `python wiki.py diff -f 文件` 显示的差异和编辑摘要给用户看，得到明确同意后再 `push`。用户明确表示不必确认时照办，并记进 `记录.md`。
 
 ## 批量与机器人编辑
 

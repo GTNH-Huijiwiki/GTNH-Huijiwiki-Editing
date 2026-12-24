@@ -5,7 +5,7 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 
 # GTNH 中文维基编辑
 
-如果你是在维基上看到本页面，请到 [GitHub 仓库](https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Editing) 安装此技能。
+如果你是在维基上看到本页面，请到 GitHub 仓库按[新手上手](https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Editing#新手上手)安装此技能。
 
 本技能面向两类读者，各文件中都会标明每一节适用于谁：
 
@@ -34,8 +34,8 @@ description: 编辑 GTNH 中文维基（gtnh.huijiwiki.com）时使用：自动�
 
 **编辑者**：
 
-1. 按[自动化编辑流程](references/automation.md#工作区)克隆本仓库作为工作区，准备 Authkey 和账号。
-2. 每个任务先建立[任务日志](references/automation.md#任务日志)文件夹；每次编辑都走「拉取 → 修改 → 预览 → 保存 → 清缓存 → 核对」。
+1. 按[自动化编辑流程](references/automation.md#工作区)克隆本仓库作为工作区，用浏览器的 [Cookie](references/automation.md#复制浏览器登录状态) 登录（普通编辑不需要 Authkey）。
+2. 每个任务先在仓库里 `git pull --ff-only` 更新技能，建立[任务日志](references/automation.md#任务日志)文件夹；每次编辑都走「拉取 → 修改 → 预览 → 保存 → 清缓存 → 核对」，新工作区的第一个任务要先经用户确认才保存正式页面，见[标准流程](references/automation.md#标准流程)。
 3. 写任何事实之前，按[推荐编辑规范](references/style.md#事实核查)核查：先查线上数据库，拿不准就看源码，大规模核对用本地导出。
 
 **维护者**：在上面的基础上，改动任何读取数据库的模板或模块之前，先读[维基技术现状](references/wiki-tech.md)，弄清数据来自哪个 `Data:` 页面、由哪个模块查询、会影响哪些条目；改动前端脚本、样式或零件之前，先读[前端零件规范](references/gadgets.md)；新增或修改计算器之前，先读[计算器规范](references/calculators.md)。

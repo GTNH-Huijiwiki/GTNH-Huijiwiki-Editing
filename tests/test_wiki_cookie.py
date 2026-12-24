@@ -282,6 +282,29 @@ class SetupTests(unittest.TestCase):
                 wiki._cli_setup(types.SimpleNamespace(cookie=True))
         self.assertFalse(os.path.exists(self.cookie_path))
 
+    def test_setup_without_terminal_points_to_cookie_setup(self):
+        with patch("builtins.input", side_effect=EOFError), \
+                patch.object(wiki, "_cookie_userinfo", return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError) as caught:
+                wiki._cli_setup(types.SimpleNamespace(cookie=False))
+        self.assertIn("setup --cookie", str(caught.exception))
+        self.assertFalse(os.path.exists(self.env_path))
+
+    def test_cookie_setup_without_clipboard_or_terminal_explains(self):
+        with patch.object(wiki, "_clipboard_cookie", return_value=""), \
+                patch("builtins.input", side_effect=EOFError), \
+                patch.object(wiki, "_cookie_userinfo", return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(RuntimeError) as caught:
+                wiki._cli_setup(types.SimpleNamespace(cookie=True))
+        self.assertIn("剪贴板", str(caught.exception))
+        self.assertFalse(os.path.exists(self.cookie_path))
+
+    def test_cookie_header_name_may_be_copied_along(self):
+        wiki._cookie_header_to_jar("Cookie: huiji_session=abc; huijiToken=def")
+        self.assertEqual({c.name for c in wiki._cookie_jar()}, {"huiji_session", "huijiToken"})
+
     def test_interactive_authkey_setup_writes_env_and_logs_in(self):
         out = io.StringIO()
         with patch("builtins.input", side_effect=["key-123", "Editor", "n"]), \

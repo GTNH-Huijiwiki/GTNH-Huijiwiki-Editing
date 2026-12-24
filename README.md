@@ -2,6 +2,25 @@
 
 GTNH 中文维基的编辑技能（AI 代理可直接读取的 `SKILL.md`）。
 
+## 新手上手
+
+把下面这句话发给能在本机运行命令的 AI 代理（例如 Claude Code、Codex；网页版聊天做不到）：
+
+```text
+请按 https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Editing 的说明帮我配置 GTNH 维基的编辑环境：把仓库克隆到本地当工作区，一步步带我完成登录，验证成功后告诉我以后怎么开始编辑。
+```
+
+事先需要一个灰机 Wiki 账号。电脑上还要有 Python 3.9 或更高版本和 Git，没有的话代理可以帮忙安装。
+
+### 给 AI 代理的配置步骤
+
+1. 运行 `git --version` 和 `python --version` 检查环境（Windows 上 `python` 不可用时试 `py`，下文命令相应替换）。缺少时先征得用户同意再安装。
+2. 询问用户把工作区放在哪里，在那里运行 `git clone https://github.com/GTNH-Huijiwiki/GTNH-Huijiwiki-Editing`。已经克隆过的，改为在仓库里运行 `git pull --ff-only`。**不要只把 `skills/` 复制到全局技能目录**：那样没有工作区，副本也不会更新。
+3. 进入仓库根目录，读 [AGENTS.md](AGENTS.md) 和它要求的技能文件，之后按其中的规定做事。
+4. 按[复制浏览器登录状态](skills/gtnh-wiki-editing/references/automation.md#复制浏览器登录状态) 一步步带用户登录，用户说复制好了之后运行 `python wiki.py setup --cookie`。不要让用户把 Cookie 或密码发到聊天里，不要替用户注册账号。普通编辑不需要 Authkey 和机器人账号。
+5. 运行 `python wiki.py whoami`，显示出用户名即配置成功。
+6. 告诉用户：以后在这个文件夹（给出完整路径）里打开 AI 代理，直接说要改什么页面；可以先在 `Project:沙盒/<用户名>/` 下练手；第一个任务里保存正式页面前会先请用户看改动。
+
 ## 目录
 
 ```
@@ -23,7 +42,7 @@ skills/
 ## 作为编辑工作区
 
 本仓库也是推荐的本地编辑工作区：克隆后在根目录运行 `python wiki.py setup --cookie`，从剪贴板导入浏览器
-登录后的 Cookie 即可，普通编辑不需要 Authkey；准备大批量编辑或已有 Authkey 时可运行 `python wiki.py setup`
+登录后的 [Cookie](skills/gtnh-wiki-editing/references/automation.md#复制浏览器登录状态) 即可，普通编辑不需要 Authkey；准备大批量编辑或已有 Authkey 时可运行 `python wiki.py setup`
 按提示填写。配置完成后即可用根目录的 `python wiki.py` 拉取、预览和保存页面
 （它转发到技能中的 `scripts/wiki.py`），本地镜像在 `wikitext/`，每个任务的日志在 `logs/<日期>-<任务名>/`。
 用 `python wiki.py pull --en …` 可以把英文维基的页面源码只读拉到平行的 `wikitext-en/`，用于翻译和对照。
