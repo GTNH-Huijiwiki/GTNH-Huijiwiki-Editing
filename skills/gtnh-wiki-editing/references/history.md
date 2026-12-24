@@ -125,6 +125,7 @@ python skills/gtnh-wiki-editing/scripts/history_notes.py 决定文件 --write
 | 提交的多行 | 按 `pages` 与现有行的交集找行；没有交集时，说明相同则并入该行，否则新增一行 |
 | 已有注释的 | `pages` 只追加，`remove_pages` 删除；说明、重要度与现有值不同时要写 `"update": true` 才改，否则保持原样并提示 |
 | 并入另一个来源 | 写 `"merge_into": "仓库名#编号"` 或 `"仓库名@10 位哈希"`，只用于 GitHub 上互相引用或明显属于同一改动的。涉及回移时，填原 PR 的编号 |
+| 记为移植 | 写 `"port_of": "原仓库#编号"`：同一改动在另一个仓库重做时用，常见于 Applied-Energistics-2-NH 的 PR 移植 AE2 Unofficial、AE2FluidCraft-Rework、ThaumicEnergistics 的 PR（正文多写 Port of、Forward port、Cherry-pick of 或 Same as）。状态记为 `port`，涉及页面清空并写在原改动上；说明默认不写，只有表现不同时写 `text`，已有说明用 `"text": ""` 加 `"update": true` 清掉。原改动要先有说明。不改 PR 表里的版本。原改动没进过整合包时不用记 |
 | 校验 | PR 表里没有的编号、版本号、破折号、超过 400 字符等，任何一条有错整个文件都不写 |
 | 写入 | 写前备份到决定文件旁的 `备份-notes/`，写后回读核对；期间别人改过同一分片会拒绝保存，重新运行即可 |
 

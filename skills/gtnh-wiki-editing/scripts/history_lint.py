@@ -12,7 +12,7 @@ https://gtnh.huijiwiki.com/wiki/Project:历史重构 的“注释写作规范”
 
 检查项：
   错误  含 Markdown、版本号或破折号；单元格超过 400 字符或含换行；{{Item}} 显示不出图标（仅 --icons）
-        线上回移注释行带有说明字段或状态不是 skip
+        线上回移注释行带有说明字段或状态不是 skip；移植行（状态 port）缺 merge_into 或填了涉及页面
   警告  涉及页面里的名称现在没有对应页面（可能是红链物品，也可能写错）；说明里出现了本站页面名或系列名，
         却没有用 {{Item}} 或 [[链接]] 包住；同一词重复套 Item；说明里套了 {{Item}} 却没有列入涉及页面；
         说明里是系列的某一档却没有写总称；出现禁用的口语词
@@ -111,7 +111,8 @@ class Dictionary:
 
 
 def lint_note(text, pages, lint_ok, dic):
-    """返回 [(级别, 说明)]。pages 是逗号分隔的字符串或列表，lint_ok 是不检查的词集合。"""
+    """返回 [(级别, 说明)]。pages 是逗号分隔的字符串或列表，移植行传 None（本来就不填涉及页面）；
+    lint_ok 是不检查的词集合。"""
     out = []
     items = [m.group(1) for m in ITEM.finditer(text)]
     links = [m.group(1).strip() for m in LINK.finditer(text)]
@@ -157,7 +158,7 @@ def lint_note(text, pages, lint_ok, dic):
         if not dic.resolves(name):
             out.append(("警告", "涉及页面“%s”现在没有对应页面、重定向或系列档位：确认它是游戏内的准确名称，页面建好后才会显示；写错字则永远匹配不上" % name))
     for name in items:
-        if name not in names and name not in lint_ok and dic.resolves(name) and not names:
+        if name not in names and name not in lint_ok and dic.resolves(name) and not names and pages is not None:
             out.append(("警告", "说明里的“%s”是本站已有页面，但涉及页面为空；改动直接涉及它时请列入涉及页面" % name))
     return out
 
@@ -202,6 +203,15 @@ def backport_errors(doc, pr_doc, repo):
                    (repo, origin))
 
 
+def port_errors(doc, repo):
+    names = [field["name"] for field in doc["schema"]["fields"]]
+    for row in doc["data"]:
+        cells = dict(zip(names, row))
+        if cells.get("status") == "port" and (not cells.get("merge_into") or cells.get("pages")
+                                              or cells.get("pages_more")):
+            yield ("%s#%s" % (repo, row[0]), "移植行要用 merge_into 指向原改动，涉及页面写在原改动上")
+
+
 def online_notes(repo, structural_errors):
     wiki = _wiki()
     data_ns = data_namespace()
@@ -214,11 +224,15 @@ def online_notes(repo, structural_errors):
                 pr_text = wiki.get_page(title.replace("/Notes/", "/PR/", 1))["text"]
                 if pr_text:
                     structural_errors.extend(backport_errors(doc, json.loads(pr_text), shard_repo))
+            if table == "Notes":
+                structural_errors.extend(port_errors(doc, shard_repo))
             names = [field["name"] for field in doc["schema"]["fields"]]
             for row in doc["data"]:
                 record = dict(zip(names, row))
                 pages = ",".join(p for p in (record.get("pages"), record.get("pages_more")) if p)
-                if record.get("status") == "done" and record.get("text"):
+                if record.get("status") in ("done", "port") and record.get("text"):
+                    if record["status"] == "port":
+                        pages = None
                     yield "%s%s%s" % (shard_repo, mark, row[0]), record["text"], pages, set()
 
 
@@ -231,7 +245,8 @@ def decision_notes(path):
                 yield note.get("commit") or note["pr"], note["text"], note.get("pages") or [page], set(note.get("lint_ok", []))
     for note in decisions.get("notes", []):
         if note.get("text"):
-            yield note.get("commit") or note["pr"], note["text"], note.get("pages", []), set(note.get("lint_ok", []))
+            pages = None if note.get("port_of") else note.get("pages", [])
+            yield note.get("commit") or note["pr"], note["text"], pages, set(note.get("lint_ok", []))
 
 
 def read_stoplist():

@@ -70,6 +70,9 @@ class LintTest(unittest.TestCase):
         found = messages("{{Item|注魔祭坛}}可以使用。")
         self.assertTrue(any("涉及页面为空" in m for m in found))
 
+    def test_port_note_does_not_ask_for_pages(self):
+        self.assertFalse(any("涉及页面为空" in m for m in messages("{{Item|注魔祭坛}}可以使用。", None)))
+
     def test_style_errors(self):
         self.assertEqual(levels("**调整**了配方。"), {"错误"})
         self.assertEqual(levels("2.9.0 调整了配方。"), {"错误"})
