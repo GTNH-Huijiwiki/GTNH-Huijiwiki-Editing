@@ -39,7 +39,7 @@
 | 别名 | 含义 |
 |---|---|
 | `default` | 默认数据库。条目不填 `索引-数据版本` 时使用 |
-| `legacy` | 旧结构的历史数据库，供旧版本子页使用 |
+| `legacy` | 旧结构的历史数据库，供旧版本子页面使用 |
 | `test` | 测试用数据库，可能为空 |
 | `ph`、`tst`、`gtnl` 等 | 各附属模组自己的当前数据库 |
 
@@ -157,5 +157,5 @@ Project:Database 的字段说明有时落后于实际数据。写模块前，先
 - 改模块前，先查清有哪些页面嵌入它（[特殊:链入页面](https://gtnh.huijiwiki.com/wiki/Special:WhatLinksHere)），挑几个有代表性的页面作为测试页。
 - 用 `wiki.py preview` 或 Scribunto 控制台在保存前测试，保存后清除测试页缓存并核对。
 - 新增或调整数据集、字段、版本别名后，同步更新 [Project:Database](https://gtnh.huijiwiki.com/wiki/Project:Database)。
-- 模板的用法与示例写在模板页的 `noinclude` 区域，不要只写在沙盒里。
+- 将模板的用法和示例写入模板文档，不要只写在沙盒里。文档和 TemplateData 的写法见[模板与模块维护](templates.md)。
 - 新建零件默认保持禁用；用户只要求 CSS 时不要引入 JavaScript。
