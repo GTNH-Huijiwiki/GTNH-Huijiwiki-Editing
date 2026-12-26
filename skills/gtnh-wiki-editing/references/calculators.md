@@ -4,7 +4,7 @@
 
 ## 结构
 
-- **版式与计算都写在计算器自己的模块里**。计算器模板页的固定结构是 `<includeonly>{{#invoke:Calculator/名称|page}}</includeonly><noinclude>{{Version|版本}}{{ {{FULLPAGENAME}} }}……介绍……{{Navbox/Utilities}}</noinclude>`。`includeonly` 里只有 invoke，计算器嵌入条目时不会带出文档；`noinclude` 依次写 `{{Version|…}}`、`{{ {{FULLPAGENAME}} }}`（自嵌展示自身模板，外层调用与内层页面名之间要有空格，紧连的四层花括号会被原样显示）、简介，末尾加 `{{Navbox/Utilities}}`。模板页里不写 HTML、内联样式和说明框，标题栏只有“编辑模块”按钮。
+- **版式与计算都写在计算器自己的模块里**。计算器模板页的结构是 `<includeonly>{{#invoke:Calculator/名称|page}}</includeonly><noinclude>{{Version|版本}}{{ {{FULLPAGENAME}} }}……文档……{{Navbox/Utilities}}</noinclude>`。自嵌演示时保留两层调用间的空格。文档和 TemplateData 按[模板与模块维护](templates.md)编写。模板页里不写 HTML、内联样式和说明框，标题栏只有“编辑模块”按钮。
 - 模块用 [模块:Calculator](https://gtnh.huijiwiki.com/wiki/模块:Calculator) 的版式函数：`local ui = calc.ui`，最后 `return ui.define{ title, width, controls, view, compute }`。面板只有 `input`、`output` 两种。**面板不默认生成标题**；需要“输入参数”“计算结果”时，在 `ui.panel` 的表里显式传 `title = ui.panelTitle.input`（输入面板）或 `title = ui.panelTitle.output`（结果面板），引用公共库常量，不手写字符串。若计算器自带多个小节标题（如半稳定反物质），可以不传 `title`，直接平铺内容。只有面板内容确实不是输入和结果时才用其他标题。结果面板的提示区仍由公共库放在内容前。
 - 范例：[模块:Calculator/火箭引擎 F-1A](https://gtnh.huijiwiki.com/wiki/模块:Calculator/火箭引擎%20F-1A)（表格用 `ui.table`）、[模块:Calculator/大型硅岩反应堆](https://gtnh.huijiwiki.com/wiki/模块:Calculator/大型硅岩反应堆)（有跨行单元格，手写表格）。
 - **控件和结果都用对象引用，不靠字符串对应**：
